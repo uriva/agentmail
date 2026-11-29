@@ -32,6 +32,92 @@ const isPhoneUsedByAnotherUser = async (
   return matchingUsers.some((u) => u.id !== currentUserId);
 };
 
+const hourMs = 60 * 60 * 1000;
+const dayMs = 24 * 60 * 60 * 1000;
+
+export const smsSendUserHourLimit = 2;
+export const smsSendUserDayLimit = 3;
+export const smsSendPhoneDayLimit = 3;
+export const smsSendIpHourLimit = 3;
+export const smsSendIpDayLimit = 5;
+export const smsSendGlobalHourLimit = 15;
+export const smsSendGlobalDayLimit = 40;
+
+const clientIpFromRequest = (req: Request): string | null => {
+  const cfIp = req.headers.get("cf-connecting-ip")?.trim();
+  if (cfIp) return cfIp;
+  const forwarded = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
+  return forwarded || null;
+};
+
+const checkSmsSendRateLimits = async ({
+  userId,
+  normalizedPhone,
+  clientIp,
+}: {
+  userId: string;
+  normalizedPhone: string;
+  clientIp: string | null;
+}): Promise<string | null> => {
+  if (
+    !await checkSlidingWindowLimit({
+      key: `sms-send:${userId}`,
+      maxRequests: smsSendUserHourLimit,
+      windowMs: hourMs,
+    }) ||
+    !await checkSlidingWindowLimit({
+      key: `sms-send:day:${userId}`,
+      maxRequests: smsSendUserDayLimit,
+      windowMs: dayMs,
+    })
+  ) {
+    return "Too many verification SMS requests for this account. Please try again later.";
+  }
+
+  if (
+    !await checkSlidingWindowLimit({
+      key: `sms-send:phone:${normalizedPhone}`,
+      maxRequests: smsSendPhoneDayLimit,
+      windowMs: dayMs,
+    })
+  ) {
+    return "Too many verification SMS requests for this phone number. Please try again in 24 hours.";
+  }
+
+  if (
+    clientIp &&
+    (!await checkSlidingWindowLimit({
+      key: `sms-send:ip:hour:${clientIp}`,
+      maxRequests: smsSendIpHourLimit,
+      windowMs: hourMs,
+    }) ||
+      !await checkSlidingWindowLimit({
+        key: `sms-send:ip:day:${clientIp}`,
+        maxRequests: smsSendIpDayLimit,
+        windowMs: dayMs,
+      }))
+  ) {
+    return "Too many verification SMS requests from this network. Please try again later.";
+  }
+
+  if (
+    !await checkSlidingWindowLimit({
+      key: "sms-send:global:hour",
+      maxRequests: smsSendGlobalHourLimit,
+      windowMs: hourMs,
+    }) ||
+    !await checkSlidingWindowLimit({
+      key: "sms-send:global:day",
+      maxRequests: smsSendGlobalDayLimit,
+      windowMs: dayMs,
+    })
+  ) {
+    return "SMS verification is temporarily unavailable. Please try again later.";
+  }
+
+  return null;
+};
+
 const sendPhoneCode = async (req: Request): Promise<Response> => {
   const userId = await getUserIdFromToken(req);
   if (!userId) {
@@ -67,25 +153,9 @@ const sendPhoneCode = async (req: Request): Promise<Response> => {
     );
   }
 
-  if (
-    !await checkSlidingWindowLimit({
-      key: `sms-send:${userId}`,
-      maxRequests: 3,
-      windowMs: 60 * 60 * 1000,
-    })
-  ) {
-    return Response.json(
-      {
-        error: "Too many verification SMS requests. Please try again later.",
-        code: "RATE_LIMITED",
-      },
-      { status: 429 },
-    );
-  }
-
-  const { phone } = (await req.json()) as { phone?: string };
-  const normalizedPhone = typeof phone === "string"
-    ? normalizeE164Phone(phone)
+  const body: { phone?: unknown } = await req.json();
+  const normalizedPhone = typeof body.phone === "string"
+    ? normalizeE164Phone(body.phone)
     : null;
   if (!normalizedPhone) {
     return Response.json(
@@ -104,6 +174,18 @@ const sendPhoneCode = async (req: Request): Promise<Response> => {
         code: "PHONE_ALREADY_USED",
       },
       { status: 400 },
+    );
+  }
+
+  const rateLimitError = await checkSmsSendRateLimits({
+    userId,
+    normalizedPhone,
+    clientIp: clientIpFromRequest(req),
+  });
+  if (rateLimitError) {
+    return Response.json(
+      { error: rateLimitError, code: "RATE_LIMITED" },
+      { status: 429 },
     );
   }
 
@@ -241,4 +323,9 @@ const getPhoneStatus = async (req: Request): Promise<Response> => {
   });
 };
 
-export { getPhoneStatus, sendPhoneCode, verifyPhoneCode };
+export {
+  checkSmsSendRateLimits,
+  getPhoneStatus,
+  sendPhoneCode,
+  verifyPhoneCode,
+};
