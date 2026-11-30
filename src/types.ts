@@ -9,9 +9,13 @@ export type MessageStatus =
   | "spam"
   | "blocked";
 
+export type AccountProvider = "resend" | "gmail";
+
 export type CreateAccountInput = {
   readonly address: string;
   readonly displayName?: string;
+  readonly provider?: AccountProvider;
+  readonly dailySendCap?: number;
 };
 
 export type SendEmailInput = {

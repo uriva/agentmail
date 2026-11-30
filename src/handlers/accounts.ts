@@ -1,10 +1,21 @@
 import { db, id } from "../db.ts";
 import { getUtcDayStart, planDetails } from "../planData.ts";
 import { withKeyedLock } from "../security.ts";
+import {
+  defaultGmailDailySendCap,
+  getAllowedGmailDomains,
+  gmailProvider,
+  maxGmailDailySendCap,
+  resendProvider,
+} from "../services/gmail.ts";
 import { captureEvent, trackBackgroundTask } from "../services/posthog.ts";
 import { emailDomain, sendEmail } from "../services/resend.ts";
 import { deleteFile } from "../services/storage.ts";
-import type { ApiResponse, CreateAccountInput } from "../types.ts";
+import type {
+  AccountProvider,
+  ApiResponse,
+  CreateAccountInput,
+} from "../types.ts";
 
 const reservedKeywords = [
   "meta",
@@ -51,6 +62,108 @@ const reservedKeywords = [
 ];
 
 const validLocalPartPattern = /^[a-z0-9](?:[a-z0-9._-]{0,61}[a-z0-9])?$/;
+const validDomainPattern =
+  /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
+
+const resolveProvider = (
+  raw: AccountProvider | undefined,
+): AccountProvider | null =>
+  raw === undefined || raw === resendProvider
+    ? resendProvider
+    : raw === gmailProvider
+    ? gmailProvider
+    : null;
+
+const resolveDailySendCap = (
+  provider: AccountProvider,
+  rawCap: number | undefined,
+): { readonly ok: true; readonly cap: number | undefined } | {
+  readonly ok: false;
+  readonly error: string;
+} => {
+  if (rawCap === undefined) {
+    return {
+      ok: true,
+      cap: provider === gmailProvider ? defaultGmailDailySendCap : undefined,
+    };
+  }
+  if (
+    typeof rawCap !== "number" ||
+    !Number.isInteger(rawCap) ||
+    rawCap < 1 ||
+    rawCap > maxGmailDailySendCap
+  ) {
+    return {
+      ok: false,
+      error:
+        `dailySendCap must be an integer between 1 and ${maxGmailDailySendCap}`,
+    };
+  }
+  return { ok: true, cap: rawCap };
+};
+
+const resolveAccountAddress = (
+  rawAddress: string,
+  provider: AccountProvider,
+):
+  | { readonly ok: true; readonly localPart: string; readonly address: string }
+  | {
+    readonly ok: false;
+    readonly error: string;
+    readonly code: string;
+  } => {
+  const trimmed = rawAddress.trim().toLowerCase();
+  const hasAt = trimmed.includes("@");
+  const [localPart, domainPart] = hasAt
+    ? [trimmed.split("@")[0] ?? "", trimmed.split("@").slice(1).join("@")]
+    : [trimmed, ""];
+
+  if (!validLocalPartPattern.test(localPart) || localPart.includes("..")) {
+    return {
+      ok: false,
+      error:
+        "Invalid mailbox address format. Use lowercase letters, numbers, dots, hyphens, or underscores.",
+      code: "INVALID_ADDRESS",
+    };
+  }
+
+  if (provider === resendProvider) {
+    return { ok: true, localPart, address: `${localPart}@${emailDomain}` };
+  }
+
+  if (!hasAt || !validDomainPattern.test(domainPart)) {
+    return {
+      ok: false,
+      error:
+        "Gmail accounts require a full custom-domain email address (e.g. sally@agent-intro.com)",
+      code: "INVALID_ADDRESS",
+    };
+  }
+
+  const normalizedCoreDomain = emailDomain.toLowerCase();
+  if (
+    domainPart === normalizedCoreDomain ||
+    domainPart.endsWith(`.${normalizedCoreDomain}`)
+  ) {
+    return {
+      ok: false,
+      error:
+        `Gmail accounts must use an isolated custom domain, not ${emailDomain}`,
+      code: "INVALID_DOMAIN",
+    };
+  }
+
+  const allowedDomains = getAllowedGmailDomains();
+  if (allowedDomains.length > 0 && !allowedDomains.includes(domainPart)) {
+    return {
+      ok: false,
+      error: `Domain "${domainPart}" is not in GMAIL_ALLOWED_DOMAINS`,
+      code: "DOMAIN_NOT_ALLOWED",
+    };
+  }
+
+  return { ok: true, localPart, address: `${localPart}@${domainPart}` };
+};
 
 const notifyOverseer = (
   address: string,
@@ -132,7 +245,10 @@ Reply directly to this email if you run into anything.
 
 AgentMail (https://theagentmail.net)`,
     }).catch((err) =>
-      console.error("[sendTrialWelcomeEmail] Failed to send welcome email:", err)
+      console.error(
+        "[sendTrialWelcomeEmail] Failed to send welcome email:",
+        err,
+      )
     );
 
 const isReservedOrSuspicious = (
@@ -158,22 +274,31 @@ const createAccount = async (
       { status: 400 },
     );
   }
-  const localPart = (
-    input.address.includes("@") ? input.address.split("@")[0]! : input.address
-  ).trim().toLowerCase();
-
-  if (!validLocalPartPattern.test(localPart) || localPart.includes("..")) {
+  const provider = resolveProvider(input.provider);
+  if (!provider) {
     return Response.json(
       {
-        error:
-          "Invalid mailbox address format. Use lowercase letters, numbers, dots, hyphens, or underscores.",
-        code: "INVALID_ADDRESS",
+        error: "Unsupported provider (use 'resend' or 'gmail')",
+        code: "BAD_REQUEST",
       },
       { status: 400 },
     );
   }
-
-  const address = `${localPart}@${emailDomain}`;
+  const capResolution = resolveDailySendCap(provider, input.dailySendCap);
+  if (!capResolution.ok) {
+    return Response.json(
+      { error: capResolution.error, code: "BAD_REQUEST" },
+      { status: 400 },
+    );
+  }
+  const addrResolution = resolveAccountAddress(input.address, provider);
+  if (!addrResolution.ok) {
+    return Response.json(
+      { error: addrResolution.error, code: addrResolution.code },
+      { status: 400 },
+    );
+  }
+  const { localPart, address } = addrResolution;
 
   return withKeyedLock(`org:${orgId}`, async () => {
     const { organizations } = await db.query({
@@ -191,6 +316,16 @@ const createAccount = async (
       );
     }
     const isAdmin = Boolean(org.admin);
+
+    if (provider === gmailProvider && !isAdmin) {
+      return Response.json(
+        {
+          error: "Custom-domain Gmail mailboxes require an admin organization",
+          code: "FORBIDDEN",
+        },
+        { status: 403 },
+      );
+    }
 
     if (!isAdmin && isReservedOrSuspicious(localPart, input.displayName)) {
       return Response.json(
@@ -259,6 +394,10 @@ const createAccount = async (
       db.tx.accounts[accountId]!.update({
         address,
         displayName: (input.displayName ?? "").slice(0, 128),
+        provider,
+        ...(capResolution.cap !== undefined
+          ? { dailySendCap: capResolution.cap }
+          : {}),
         createdAt: now,
         expiresAt,
         isFrozen: false,
@@ -293,6 +432,10 @@ const createAccount = async (
           id: accountId,
           address,
           displayName: input.displayName ?? null,
+          provider,
+          ...(capResolution.cap !== undefined
+            ? { dailySendCap: capResolution.cap }
+            : {}),
           expiresAt,
           isFrozen: false,
           sendsThisMonth: 0,
@@ -317,6 +460,10 @@ const listAccounts = async (
         id: a.id,
         address: a.address,
         displayName: a.displayName || null,
+        provider: a.provider ?? resendProvider,
+        ...(typeof a.dailySendCap === "number"
+          ? { dailySendCap: a.dailySendCap }
+          : {}),
         createdAt: a.createdAt,
         expiresAt: a.expiresAt,
         isFrozen: Boolean(a.isFrozen),
@@ -433,6 +580,10 @@ const getAccount = async (
         id: account.id,
         address: account.address,
         displayName: account.displayName || null,
+        provider: account.provider ?? resendProvider,
+        ...(typeof account.dailySendCap === "number"
+          ? { dailySendCap: account.dailySendCap }
+          : {}),
         createdAt: account.createdAt,
         expiresAt: account.expiresAt,
         isFrozen: Boolean(account.isFrozen),

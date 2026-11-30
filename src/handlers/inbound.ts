@@ -448,6 +448,263 @@ const countMessages = async (
   ).length;
 };
 
+type InboundAccountRecord = {
+  readonly id: string;
+  readonly address: string;
+  readonly isFrozen?: boolean;
+  readonly expiresAt?: number;
+  readonly webhooks?: readonly {
+    readonly url: string;
+    readonly secret: string;
+    readonly active: boolean;
+  }[];
+  // deno-lint-ignore no-explicit-any
+  readonly organization?: any;
+};
+
+type InboundScanOutcome = {
+  readonly allowed: boolean;
+  readonly isVerification: boolean;
+};
+
+const hasExistingInboundMessage = async (
+  accountId: string,
+  externalId: string | undefined,
+): Promise<boolean> => {
+  if (!externalId) return false;
+  const { messages } = await db.query({
+    messages: {
+      $: {
+        where: {
+          "account.id": accountId,
+          direction: "inbound",
+          externalId,
+        },
+        fields: ["id"],
+      },
+    },
+  });
+  return (messages ?? []).length > 0;
+};
+
+export const deliverInboundToAccount = async ({
+  account,
+  email,
+  scanResult,
+  deduplicateByExternalId,
+}: {
+  readonly account: InboundAccountRecord;
+  readonly email: InboundEmail;
+  readonly scanResult: InboundScanOutcome;
+  readonly deduplicateByExternalId: boolean;
+}): Promise<
+  { readonly delivered: boolean; readonly attachmentLimitExceeded?: boolean }
+> => {
+  const orgRaw = account.organization;
+  const org = Array.isArray(orgRaw) ? orgRaw[0] : orgRaw;
+  if (!org) return { delivered: false };
+
+  if (
+    deduplicateByExternalId &&
+    await hasExistingInboundMessage(account.id, email.messageId)
+  ) {
+    return { delivered: false };
+  }
+
+  const orgId = org.id;
+  const isAdmin = Boolean(org?.admin);
+  const isPaying = isPayingOrg(org);
+  const isSpam = !scanResult.allowed;
+  const billingUser = Array.isArray(org?.billingUser)
+    ? org.billingUser[0]
+    : org?.billingUser;
+  const billingEmail = billingUser?.email ||
+    org?.members?.find((m: { email?: string }) => Boolean(m.email))?.email;
+  const isTrialVerificationBlocked = !isAdmin && !isPaying && !isSpam &&
+    scanResult.isVerification;
+
+  const now = Date.now();
+  const isExpired = Boolean(account.expiresAt && account.expiresAt < now);
+  if (!isAdmin && (account.isFrozen || isExpired)) {
+    return { delivered: false };
+  }
+
+  if (!isAdmin) {
+    const limits = isPaying
+      ? planDetails.limits.paid
+      : planDetails.limits.trial;
+
+    const todayUtc = getUtcDayStart();
+    const receivesToday = await countMessages(
+      account.id,
+      "inbound",
+      todayUtc,
+    );
+    if (receivesToday >= limits.receivesPerDay) {
+      notifyQuotaExceeded({
+        orgId,
+        accountAddress: account.address,
+        accountId: account.id,
+        quotaType: "daily_receive",
+        limit: limits.receivesPerDay,
+        billingEmail,
+        isPaying,
+      }).catch((err) => console.error("[inbound] Quota notify error:", err));
+      return { delivered: false };
+    }
+
+    const periodLengthMs = 30 * 24 * 60 * 60 * 1000;
+    const periodStart = now - periodLengthMs;
+    const receivesThisMonth = await countMessages(
+      account.id,
+      "inbound",
+      periodStart,
+    );
+    if (receivesThisMonth >= limits.receivesPerMonth) {
+      notifyQuotaExceeded({
+        orgId,
+        accountAddress: account.address,
+        accountId: account.id,
+        quotaType: "monthly_receive",
+        limit: limits.receivesPerMonth,
+        billingEmail,
+        isPaying,
+      }).catch((err) => console.error("[inbound] Quota notify error:", err));
+      return { delivered: false };
+    }
+  }
+
+  const attachmentRecords: {
+    id: string;
+    filename: string;
+    contentType: string;
+    size: number;
+    storageKey: string;
+  }[] = [];
+
+  if (!isTrialVerificationBlocked && !isSpam && email.attachments) {
+    const prepared = email.attachments.slice(0, maxAttachmentsCount).map(
+      (att) => {
+        const safeFilename = sanitizeAttachmentFilename(att.filename);
+        const data = decodeBase64(att.content);
+        const attId = id();
+        return {
+          attId,
+          safeFilename,
+          contentType: att.contentType,
+          data,
+          storageKey: `${orgId}/${account.id}/${attId}/${safeFilename}`,
+        };
+      },
+    );
+    const totalBytes = prepared.reduce(
+      (sum, item) => sum + item.data.byteLength,
+      0,
+    );
+    if (totalBytes > maxTotalAttachmentBytes) {
+      return { delivered: false, attachmentLimitExceeded: true };
+    }
+    await Promise.all(
+      prepared.map(async (item) => {
+        await uploadFile(item.storageKey, item.data, item.contentType);
+        attachmentRecords.push({
+          id: item.attId,
+          filename: item.safeFilename,
+          contentType: item.contentType,
+          size: item.data.byteLength,
+          storageKey: item.storageKey,
+        });
+      }),
+    );
+  }
+
+  const messageId = id();
+  // deno-lint-ignore no-explicit-any
+  const txOps: any[] = [
+    db.tx.messages[messageId]!.update(
+      buildInboundMessageRecord({
+        email,
+        isSpam,
+        isTrialVerificationBlocked,
+      }),
+    ),
+    db.tx.messages[messageId]!.link({ account: account.id }),
+    ...attachmentRecords.flatMap((att) => [
+      db.tx.attachments[att.id]!.update({
+        filename: att.filename,
+        contentType: att.contentType,
+        size: att.size,
+        storageKey: att.storageKey,
+        createdAt: Date.now(),
+      }),
+      db.tx.attachments[att.id]!.link({ message: messageId }),
+    ]),
+  ];
+
+  await db.transact(txOps);
+
+  if (isTrialVerificationBlocked) {
+    captureEvent(orgId, "trial_verification_blocked", {
+      accountId: account.id,
+    });
+    notifyMessageBlocked({
+      orgId,
+      accountAddress: account.address,
+      accountId: account.id,
+      blockReason: "trial_verification",
+      billingEmail,
+      detail: email.from,
+    }).catch((err) => console.error("[inbound] Block notify error:", err));
+    return { delivered: true };
+  }
+
+  captureEvent(orgId, "email_received", {
+    accountId: account.id,
+    hasAttachments: attachmentRecords.length > 0,
+    isSpam,
+  });
+
+  if (isSpam) return { delivered: true };
+
+  const activeWebhooks = (account.webhooks ?? []).filter((w) => w.active);
+  await Promise.all(
+    activeWebhooks.map((webhook) =>
+      deliverWithRetry(
+        webhook.url,
+        webhook.secret,
+        {
+          event: "email.received",
+          data: {
+            id: messageId,
+            account_id: account.id,
+            account_address: account.address,
+            from: email.from,
+            to: email.to,
+            ...(email.cc?.length ? { cc: email.cc } : {}),
+            subject: email.subject,
+            text: typeof email.text === "string" ? email.text : "",
+            html: typeof email.html === "string" ? email.html : "",
+            messageId: email.messageId ?? "",
+            inReplyTo: email.inReplyTo ?? "",
+            references: email.references ?? "",
+            headers: email.headers ?? {},
+            attachments: attachmentRecords.map((a) => ({
+              id: a.id,
+              filename: a.filename,
+              contentType: a.contentType,
+              size: a.size,
+            })),
+          },
+          timestamp: Date.now(),
+        },
+        orgId,
+      )
+    ),
+  );
+
+  return { delivered: true };
+};
+
 export const handleInbound = async (
   req: Request,
   _params: Record<string, string>,
@@ -507,7 +764,6 @@ export const handleInbound = async (
       text: typeof email.text === "string" ? email.text : "",
       html: typeof email.html === "string" ? email.html : "",
     });
-    const isSpam = !scanResult.allowed;
 
     const envelopeRecipients = extractAddresses(
       payload?.received_for ?? payload?.data?.received_for,
@@ -545,213 +801,19 @@ export const handleInbound = async (
       const account = accounts[0];
       if (!account) continue;
 
-      const orgRaw = account.organization;
-      const org = Array.isArray(orgRaw) ? orgRaw[0] : orgRaw;
-      if (!org) continue;
-
-      const orgId = org.id;
-      const isAdmin = Boolean(org?.admin);
-      const isPaying = isPayingOrg(org);
-      const billingUser = Array.isArray(org?.billingUser)
-        ? org.billingUser[0]
-        : org?.billingUser;
-      const billingEmail = billingUser?.email ||
-        org?.members?.find((m: { email?: string }) => Boolean(m.email))?.email;
-      const isTrialVerificationBlocked = !isAdmin && !isPaying && !isSpam &&
-        scanResult.isVerification;
-
-      const now = Date.now();
-      const isExpired = Boolean(account.expiresAt && account.expiresAt < now);
-      if (!isAdmin && (account.isFrozen || isExpired)) {
-        continue;
-      }
-
-      if (!isAdmin) {
-        const limits = isPaying
-          ? planDetails.limits.paid
-          : planDetails.limits.trial;
-
-        const todayUtc = getUtcDayStart();
-        const receivesToday = await countMessages(
-          account.id,
-          "inbound",
-          todayUtc,
-        );
-        if (receivesToday >= limits.receivesPerDay) {
-          notifyQuotaExceeded({
-            orgId,
-            accountAddress: address,
-            accountId: account.id,
-            quotaType: "daily_receive",
-            limit: limits.receivesPerDay,
-            billingEmail,
-            isPaying,
-          }).catch((err) =>
-            console.error("[inbound] Quota notify error:", err)
-          );
-          continue;
-        }
-
-        const periodLengthMs = 30 * 24 * 60 * 60 * 1000;
-        const periodStart = now - periodLengthMs;
-        const receivesThisMonth = await countMessages(
-          account.id,
-          "inbound",
-          periodStart,
-        );
-        if (receivesThisMonth >= limits.receivesPerMonth) {
-          notifyQuotaExceeded({
-            orgId,
-            accountAddress: address,
-            accountId: account.id,
-            quotaType: "monthly_receive",
-            limit: limits.receivesPerMonth,
-            billingEmail,
-            isPaying,
-          }).catch((err) =>
-            console.error("[inbound] Quota notify error:", err)
-          );
-          continue;
-        }
-      }
-
-      matched++;
-
-      const attachmentRecords: {
-        id: string;
-        filename: string;
-        contentType: string;
-        size: number;
-        storageKey: string;
-      }[] = [];
-
-      if (!isTrialVerificationBlocked && !isSpam && email.attachments) {
-        const prepared: {
-          attId: string;
-          safeFilename: string;
-          contentType: string;
-          data: Uint8Array;
-          storageKey: string;
-        }[] = [];
-        let totalBytes = 0;
-        for (const att of email.attachments.slice(0, maxAttachmentsCount)) {
-          const safeFilename = sanitizeAttachmentFilename(att.filename);
-          const data = decodeBase64(att.content);
-          totalBytes += data.byteLength;
-          if (totalBytes > maxTotalAttachmentBytes) {
-            return Response.json(
-              { error: "Attachments exceed size limit", code: "BAD_REQUEST" },
-              { status: 413 },
-            );
-          }
-          const attId = id();
-          prepared.push({
-            attId,
-            safeFilename,
-            contentType: att.contentType,
-            data,
-            storageKey: `${orgId}/${account.id}/${attId}/${safeFilename}`,
-          });
-        }
-        for (const item of prepared) {
-          await uploadFile(item.storageKey, item.data, item.contentType);
-          attachmentRecords.push({
-            id: item.attId,
-            filename: item.safeFilename,
-            contentType: item.contentType,
-            size: item.data.byteLength,
-            storageKey: item.storageKey,
-          });
-        }
-      }
-
-      const messageId = id();
-      // deno-lint-ignore no-explicit-any
-      const txOps: any[] = [
-        db.tx.messages[messageId]!.update(
-          buildInboundMessageRecord({
-            email,
-            isSpam,
-            isTrialVerificationBlocked,
-          }),
-        ),
-        db.tx.messages[messageId]!.link({ account: account.id }),
-      ];
-
-      for (const att of attachmentRecords) {
-        txOps.push(
-          db.tx.attachments[att.id]!.update({
-            filename: att.filename,
-            contentType: att.contentType,
-            size: att.size,
-            storageKey: att.storageKey,
-            createdAt: Date.now(),
-          }),
-          db.tx.attachments[att.id]!.link({ message: messageId }),
-        );
-      }
-
-      await db.transact(txOps);
-
-      if (isTrialVerificationBlocked) {
-        captureEvent(orgId, "trial_verification_blocked", {
-          accountId: account.id,
-        });
-        notifyMessageBlocked({
-          orgId,
-          accountAddress: address,
-          accountId: account.id,
-          blockReason: "trial_verification",
-          billingEmail,
-          detail: email.from,
-        }).catch((err) => console.error("[inbound] Block notify error:", err));
-        continue;
-      }
-
-      captureEvent(orgId, "email_received", {
-        accountId: account.id,
-        hasAttachments: attachmentRecords.length > 0,
-        isSpam,
+      const outcome = await deliverInboundToAccount({
+        account,
+        email,
+        scanResult,
+        deduplicateByExternalId: false,
       });
-
-      if (isSpam) continue;
-
-      // deno-lint-ignore no-explicit-any
-      const activeWebhooks = account.webhooks.filter((w: any) => w.active);
-      await Promise.all(
-        activeWebhooks.map((webhook: { url: string; secret: string }) =>
-          deliverWithRetry(
-            webhook.url,
-            webhook.secret,
-            {
-              event: "email.received",
-              data: {
-                id: messageId,
-                account_id: account.id,
-                account_address: account.address,
-                from: email.from,
-                to: email.to,
-                ...(email.cc?.length ? { cc: email.cc } : {}),
-                subject: email.subject,
-                text: typeof email.text === "string" ? email.text : "",
-                html: typeof email.html === "string" ? email.html : "",
-                messageId: email.messageId ?? "",
-                inReplyTo: email.inReplyTo ?? "",
-                references: email.references ?? "",
-                headers: email.headers ?? {},
-                attachments: attachmentRecords.map((a) => ({
-                  id: a.id,
-                  filename: a.filename,
-                  contentType: a.contentType,
-                  size: a.size,
-                })),
-              },
-              timestamp: Date.now(),
-            },
-            orgId,
-          )
-        ),
-      );
+      if (outcome.attachmentLimitExceeded) {
+        return Response.json(
+          { error: "Attachments exceed size limit", code: "BAD_REQUEST" },
+          { status: 413 },
+        );
+      }
+      if (outcome.delivered) matched++;
     }
 
     return Response.json({ received: true, matched });
