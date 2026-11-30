@@ -6,6 +6,7 @@ import { scanOutboundEmail } from "../services/emailGuard.ts";
 import { notifyMessageBlocked } from "../services/blockNotifier.ts";
 import { captureEvent } from "../services/posthog.ts";
 import { notifyQuotaExceeded } from "../services/quotaNotifier.ts";
+import { gmailProvider, sendGmailEmail } from "../services/gmail.ts";
 import { sendEmail } from "../services/resend.ts";
 import { uploadFile } from "../services/storage.ts";
 import type { ApiResponse, SendEmailInput } from "../types.ts";
@@ -171,6 +172,26 @@ const sendMessage = async (
       ? 0
       : (account.sendsThisMonth ?? 0);
 
+    const todayUtc = getUtcDayStart();
+    if (
+      typeof account.dailySendCap === "number" && account.dailySendCap > 0
+    ) {
+      const sendsToday = await countOutboundRecipientsSince(
+        accountId,
+        todayUtc,
+      );
+      if (sendsToday + recipientCount > account.dailySendCap) {
+        return Response.json(
+          {
+            error:
+              `Daily send cap reached (${account.dailySendCap} sends/day for this mailbox). Resets at 00:00 UTC.`,
+            code: "DAILY_SEND_CAP_REACHED",
+          },
+          { status: 429 },
+        );
+      }
+    }
+
     if (!isAdmin) {
       if (account.isFrozen || (account.expiresAt && account.expiresAt < now)) {
         return Response.json(
@@ -188,7 +209,6 @@ const sendMessage = async (
         ? planDetails.limits.paid
         : planDetails.limits.trial;
 
-      const todayUtc = getUtcDayStart();
       const sendsToday = await countOutboundRecipientsSince(
         accountId,
         todayUtc,
@@ -322,7 +342,7 @@ const sendMessage = async (
       }
     }
 
-    const result = (await sendEmail({
+    const sendPayload = {
       from,
       to: [...input.to],
       cc: input.cc ? [...input.cc] : undefined,
@@ -337,7 +357,13 @@ const sendMessage = async (
         contentType: a.contentType,
         content: a.content,
       })),
-    })) as { id?: string } | null;
+    };
+    const result = (account.provider === gmailProvider
+      ? await sendGmailEmail({
+        ...sendPayload,
+        displayName: account.displayName || undefined,
+      })
+      : await sendEmail(sendPayload)) as { id?: string } | null;
 
     const messageId = id();
     // deno-lint-ignore no-explicit-any

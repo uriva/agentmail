@@ -2,6 +2,7 @@ import { baseSecurityHeaders, handleRequest, isApiPath } from "./main.ts";
 import { setSecurityGuardNamespace } from "./security.ts";
 import { SecurityGuardDO } from "./securityDO.ts";
 import { runBillingRenewalCheck } from "./services/billingCron.ts";
+import { syncGmailInboxes } from "./services/gmailSync.ts";
 import { waitBackgroundTasks } from "./services/posthog.ts";
 
 export { SecurityGuardDO };
@@ -53,9 +54,12 @@ export default {
     return response;
   },
   // deno-lint-ignore no-explicit-any
-  async scheduled(_controller: any, env: Record<string, any>, ctx: any) {
+  async scheduled(controller: any, env: Record<string, any>, ctx: any) {
     syncEnv(env);
-    const p = runBillingRenewalCheck().finally(() => waitBackgroundTasks());
+    const run = controller?.cron === "*/2 * * * *"
+      ? syncGmailInboxes()
+      : Promise.all([runBillingRenewalCheck(), syncGmailInboxes()]);
+    const p = run.finally(() => waitBackgroundTasks());
     ctx?.waitUntil?.(p);
     await p;
   },

@@ -25,6 +25,9 @@ const _schema = i.schema({
     accounts: i.entity({
       address: i.string().unique().indexed(),
       displayName: i.string().optional(),
+      provider: i.string().optional().indexed(),
+      gmailHistoryId: i.string().optional(),
+      dailySendCap: i.number().optional(),
       createdAt: i.number().indexed(),
       expiresAt: i.number().optional().indexed(),
       isFrozen: i.boolean().optional(),
