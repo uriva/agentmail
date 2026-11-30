@@ -30,8 +30,10 @@ jobs:
       - name: Typecheck & run tests
         run: deno task check && deno task test
 
-      - name: Push InstantDB permissions
-        run: npx instant-cli@latest push perms --app "$INSTANT_APP_ID" --token "$INSTANT_CLI_AUTH_TOKEN" --yes
+      - name: Push InstantDB schema & permissions
+        run: |
+          npx instant-cli@latest push schema --app "$INSTANT_APP_ID" --token "$INSTANT_CLI_AUTH_TOKEN" --yes
+          npx instant-cli@latest push perms --app "$INSTANT_APP_ID" --token "$INSTANT_CLI_AUTH_TOKEN" --yes
         env:
           INSTANT_APP_ID: ${{ secrets.INSTANT_APP_ID }}
           INSTANT_CLI_AUTH_TOKEN: ${{ secrets.INSTANT_CLI_AUTH_TOKEN }}
