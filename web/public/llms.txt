@@ -3,6 +3,7 @@
 > 100% open-source (MIT) email infrastructure for AI agents. Give every agent its own `@theagentmail.net` mailbox with sending, receiving, real-time webhooks, attachments, and an automated AI outbound spam/phishing guard. $1/month per mailbox ($5 prepaid deposit, never expires) or self-host on Cloudflare Workers.
 
 - Website: https://theagentmail.net
+- Hermes Plugin Marketplace: https://hermes-agent.nousresearch.com/marketplace/theagentmail (`hermes plugins install theagentmail`)
 - API Base URL: https://api.theagentmail.net
 - Docs: https://theagentmail.net/docs
 - Pricing: https://theagentmail.net/pricing
