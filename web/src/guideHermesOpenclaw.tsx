@@ -1,5 +1,8 @@
 import { useAuth } from "./db.ts";
 
+const hermesPluginInstall = `# Install the official plugin from the Hermes Plugin Marketplace
+hermes plugins install theagentmail`;
+
 const hermesYaml = `# ~/.hermes/config.yaml
 mcp_servers:
   agentmail:
@@ -28,9 +31,17 @@ export const GuideHermesOpenclaw = () => {
       <p class="text-slate-400 text-lg leading-relaxed mb-8">
         Connect your persistent personal agent to a dedicated{" "}
         <span class="font-mono text-slate-200">@theagentmail.net</span>{" "}
-        mailbox over Streamable HTTP MCP or our standard AgentSkill. Scoped
-        per-mailbox keys, real-time AI spam filtering, $1/month flat, 100% MIT
-        open source.
+        mailbox with our official{" "}
+        <a
+          href="https://hermes-agent.nousresearch.com/marketplace/theagentmail"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="text-blue-400 hover:text-blue-300"
+        >
+          Hermes Plugin Marketplace
+        </a>{" "}
+        plugin, Streamable HTTP MCP, or standard AgentSkill. Scoped per-mailbox
+        keys, real-time AI spam filtering, $1/month flat, 100% MIT open source.
       </p>
 
       <div class="rounded-2xl border border-slate-700 bg-slate-900/70 p-6 mb-8 space-y-5">
@@ -44,24 +55,45 @@ export const GuideHermesOpenclaw = () => {
               theagentmail.net/app
             </a>
             , click <span class="text-white font-medium">API Key</span> on that
-            mailbox, and export it as{" "}
-            <code class="text-white">AGENTMAIL_KEY</code>. Account-scoped keys
-            can only read and send from that one mailbox.
+            mailbox, and save the <code class="text-white">am_...</code>{" "}
+            key. Account-scoped keys can only read and send from that one
+            mailbox.
           </p>
         </div>
 
         <div>
           <h2 class="text-lg font-semibold text-white mb-2">
-            2. Hermes Agent: native remote MCP (recommended)
+            2. Hermes Agent: official Marketplace plugin (recommended)
           </h2>
           <p class="text-slate-400 text-sm mb-3">
-            Hermes Agent has a built-in Streamable HTTP MCP client. Add six
-            lines to <code class="text-white">~/.hermes/config.yaml</code> and
-            your agent gets <code class="text-white">get_mailbox</code>,{" "}
-            <code class="text-white">list_messages</code>,{" "}
-            <code class="text-white">get_message</code>,{" "}
-            <code class="text-white">send_email</code>, attachment URLs, and
-            webhook tools automatically:
+            Install the zero-dependency Python plugin straight from the{" "}
+            <a
+              href="https://hermes-agent.nousresearch.com/marketplace/theagentmail"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="text-blue-400 hover:text-blue-300"
+            >
+              Hermes Plugin Marketplace
+            </a>{" "}
+            and paste your <code class="text-white">AGENTMAIL_API_KEY</code>{" "}
+            when prompted. Gives Hermes 8 native mailbox tools plus a{" "}
+            <code class="text-white">pre_tool_call</code> approval prompt before
+            creating persistent webhooks:
+          </p>
+          <pre class="bg-slate-950 border border-slate-800 rounded-xl p-4 overflow-x-auto text-sm text-slate-200 font-mono">
+            <code>{hermesPluginInstall}</code>
+          </pre>
+        </div>
+
+        <div>
+          <h2 class="text-lg font-semibold text-white mb-2">
+            3. Or connect via Streamable HTTP remote MCP
+          </h2>
+          <p class="text-slate-400 text-sm mb-3">
+            Prefer MCP instead of a plugin? Add six lines to{" "}
+            <code class="text-white">~/.hermes/config.yaml</code> (exporting{" "}
+            <code class="text-white">AGENTMAIL_KEY</code>) to connect directly
+            to our remote MCP endpoint:
           </p>
           <pre class="bg-slate-950 border border-slate-800 rounded-xl p-4 overflow-x-auto text-sm text-slate-200 font-mono">
             <code>{hermesYaml}</code>
@@ -70,7 +102,7 @@ export const GuideHermesOpenclaw = () => {
 
         <div>
           <h2 class="text-lg font-semibold text-white mb-2">
-            3. OpenClaw / Hermes / Claude Code: install the AgentSkill
+            4. OpenClaw / Claude Code / Cursor: install the AgentSkill
           </h2>
           <p class="text-slate-400 text-sm mb-3">
             Prefer skill-driven HTTP calls or webhooks? Install the{" "}
@@ -114,6 +146,14 @@ export const GuideHermesOpenclaw = () => {
           class="px-6 py-3 bg-blue-600 hover:bg-blue-500 text-white font-medium rounded-lg transition-colors"
         >
           Create a free inbox →
+        </a>
+        <a
+          href="https://hermes-agent.nousresearch.com/marketplace/theagentmail"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="px-6 py-3 border border-slate-600 hover:border-slate-400 text-slate-200 rounded-lg transition-colors"
+        >
+          Hermes Marketplace
         </a>
         <a
           href="/guides/mcp"
