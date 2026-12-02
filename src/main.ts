@@ -16,9 +16,11 @@ import {
 import { getAttachmentUrl } from "./handlers/attachments.ts";
 import {
   createCheckout,
+  createOnboardingCheckout,
   getBillingBalance,
   handleStripeWebhook,
   syncCheckout,
+  syncOnboardingCheckout,
 } from "./handlers/billing.ts";
 import { handleInbound } from "./handlers/inbound.ts";
 import { handleMcp, handleMcpDelete, handleMcpInfo } from "./handlers/mcp.ts";
@@ -241,6 +243,18 @@ const routes: readonly Route[] = [
     "orgApiKeyOrUserToken",
   ),
   route("POST", "/v1/billing/sync", syncCheckout, "orgApiKeyOrUserToken"),
+  route(
+    "POST",
+    "/v1/billing/onboarding-checkout",
+    createOnboardingCheckout,
+    "userTokenOptionalOrg",
+  ),
+  route(
+    "POST",
+    "/v1/billing/onboarding-sync",
+    syncOnboardingCheckout,
+    "userTokenOptionalOrg",
+  ),
   route(
     "GET",
     "/v1/billing/balance",

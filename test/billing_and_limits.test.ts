@@ -13,7 +13,7 @@ import { handleInbound } from "../src/handlers/inbound.ts";
 import { notifyQuotaExceeded } from "../src/services/quotaNotifier.ts";
 import { notifyMessageBlocked } from "../src/services/blockNotifier.ts";
 import { handleStripeWebhook } from "../src/handlers/billing.ts";
-import { stripe } from "../src/services/stripe.ts";
+import { applyCheckoutSession, getStripe, stripe } from "../src/services/stripe.ts";
 
 Deno.env.set("DENO_ENV", "test");
 
@@ -818,6 +818,97 @@ Deno.test("Billing & account expiration flow", async (t) => {
       );
       deleteOps.push(db.tx.organizations[notifyOrgId]!.delete());
       await db.transact(deleteOps);
+    },
+  );
+
+  await t.step(
+    "Unverified user skipping SMS via $5 onboarding deposit gets a funded org and can create mailboxes",
+    async () => {
+      const skipUserId = id();
+      const skipEmail = `skip-sms-${skipUserId}@protonmail.com`;
+      const fakeSessionId = `cs_test_onboarding_${skipUserId.replaceAll("-", "")}`;
+
+      await db.transact([
+        db.tx.$users[skipUserId]!.update({
+          email: skipEmail,
+          phoneVerified: false,
+        }),
+      ]);
+
+      const stripeClient = getStripe();
+      const originalRetrieve = stripeClient.checkout.sessions.retrieve;
+      // deno-lint-ignore no-explicit-any
+      (stripeClient.checkout.sessions as any).retrieve = async () => ({
+        id: fakeSessionId,
+        payment_status: "paid",
+        mode: "payment",
+        status: "complete",
+        currency: "usd",
+        amount_total: 500,
+        client_reference_id: skipUserId,
+        metadata: {
+          product: "agentmail",
+          type: "onboarding_topup",
+          userId: skipUserId,
+          amount: "5",
+        },
+      });
+
+      try {
+        const firstApply = await applyCheckoutSession(
+          fakeSessionId,
+          undefined,
+          skipUserId,
+        );
+        assertEquals(firstApply.success, true);
+        assertEquals(firstApply.newBalance, 5);
+        assertEquals(firstApply.alreadyApplied, false);
+        const createdOrgId = firstApply.orgId!;
+
+        // Replay must be idempotent and never double-credit or create a second org
+        const secondApply = await applyCheckoutSession(
+          fakeSessionId,
+          undefined,
+          skipUserId,
+        );
+        assertEquals(secondApply.success, true);
+        assertEquals(secondApply.orgId, createdOrgId);
+        assertEquals(secondApply.newBalance, 5);
+        assertEquals(secondApply.alreadyApplied, true);
+
+        // Unverified user with $5 balance can immediately create a paid mailbox ($1 deducted)
+        const createRes = await createAccount(
+          new Request("http://localhost/v1/accounts", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ address: `paid-nosms-${skipUserId.slice(0, 8)}` }),
+          }),
+          {},
+          createdOrgId,
+        );
+        assertEquals(createRes.status, 201);
+
+        const { organizations: updatedOrgs } = await db.query({
+          organizations: {
+            $: { where: { id: createdOrgId } },
+            accounts: {},
+          },
+        });
+        assertEquals(updatedOrgs[0]?.balance, 4);
+        assertEquals(updatedOrgs[0]?.accounts?.length, 1);
+
+        // Cleanup
+        const cleanupOps = [
+          ...(updatedOrgs[0]?.accounts ?? []).map((a) =>
+            db.tx.accounts[a.id]!.delete()
+          ),
+          db.tx.organizations[createdOrgId]!.delete(),
+          db.tx.$users[skipUserId]!.delete(),
+        ];
+        await db.transact(cleanupOps);
+      } finally {
+        stripeClient.checkout.sessions.retrieve = originalRetrieve;
+      }
     },
   );
 

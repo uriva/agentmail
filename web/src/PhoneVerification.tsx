@@ -15,6 +15,36 @@ export const PhoneVerification = ({
   const [step, setStep] = useState<"phone" | "code">("phone");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [skippingWithDeposit, setSkippingWithDeposit] = useState(false);
+
+  const startSkipPhoneDeposit = async () => {
+    setSkippingWithDeposit(true);
+    setError("");
+    try {
+      const res = await fetch(`${API_BASE}/v1/billing/onboarding-checkout`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${userToken}`,
+        },
+        body: JSON.stringify({
+          successUrl:
+            `${window.location.origin}/app?checkout=success&onboarding=1&session_id={CHECKOUT_SESSION_ID}`,
+          cancelUrl: `${window.location.origin}/app?checkout=cancelled`,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.data?.checkoutUrl) {
+        throw new Error(data.error || "Failed to start $5 deposit checkout");
+      }
+      window.location.href = data.data.checkoutUrl;
+    } catch (e) {
+      setError(
+        e instanceof Error ? e.message : "Failed to start $5 deposit checkout",
+      );
+      setSkippingWithDeposit(false);
+    }
+  };
 
   const sendPhoneCode = async () => {
     if (!phone || phone.trim().length < 7) {
@@ -178,6 +208,26 @@ export const PhoneVerification = ({
               </button>
             </div>
           )}
+
+        <div class="mt-6 pt-5 border-t border-slate-700/80">
+          <div class="text-xs font-medium text-slate-300 mb-1.5">
+            Prefer not to share a phone number?
+          </div>
+          <p class="text-xs text-slate-400 mb-3 leading-relaxed">
+            Skip SMS verification with a $5 prepaid deposit (5 mailbox-months at
+            $1/mo, never expires) and unlock OTP &amp; signup emails right away.
+          </p>
+          <button
+            type="button"
+            onClick={startSkipPhoneDeposit}
+            disabled={loading || skippingWithDeposit}
+            class="w-full py-2 px-4 bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-600 disabled:cursor-not-allowed text-white rounded-lg font-medium text-sm transition-colors"
+          >
+            {skippingWithDeposit
+              ? "Opening Stripe Checkout..."
+              : "Deposit $5.00 to Skip SMS"}
+          </button>
+        </div>
       </div>
     </div>
   );
