@@ -1710,19 +1710,57 @@ const Dashboard = () => {
 
   const userToken = user?.refresh_token ?? "";
   const [phoneVerified, setPhoneVerified] = useState<boolean | null>(null);
+  const [hasPaidOrgStatus, setHasPaidOrgStatus] = useState(false);
   const [checkingPhone, setCheckingPhone] = useState(true);
+  const [syncingOnboarding, setSyncingOnboarding] = useState(false);
 
   useEffect(() => {
     if (!userToken) return;
-    fetch(`${API_BASE}/v1/phone/status`, {
-      headers: { Authorization: `Bearer ${userToken}` },
-    })
-      .then((res) => res.json())
-      .then((resData) => {
+    const urlParams = new URLSearchParams(window.location.search);
+    const isOnboardingReturn = urlParams.get("checkout") === "success" &&
+      urlParams.get("onboarding") === "1";
+    const sessionId = urlParams.get("session_id");
+
+    const syncIfNeeded = async () => {
+      if (isOnboardingReturn && sessionId) {
+        setSyncingOnboarding(true);
+        try {
+          const syncRes = await fetch(`${API_BASE}/v1/billing/onboarding-sync`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${userToken}`,
+            },
+            body: JSON.stringify({ sessionId }),
+          });
+          const syncData = await syncRes.json();
+          if (syncRes.ok && syncData.data?.success) {
+            setHasPaidOrgStatus(true);
+            if (syncData.data.orgId) setSelectedOrgId(syncData.data.orgId);
+          }
+        } catch (err) {
+          console.error(err);
+        } finally {
+          window.history.replaceState({}, "", window.location.pathname);
+          setSyncingOnboarding(false);
+        }
+      }
+
+      try {
+        const res = await fetch(`${API_BASE}/v1/phone/status`, {
+          headers: { Authorization: `Bearer ${userToken}` },
+        });
+        const resData = await res.json();
         setPhoneVerified(Boolean(resData.data?.phoneVerified));
-      })
-      .catch(() => setPhoneVerified(false))
-      .finally(() => setCheckingPhone(false));
+        if (resData.data?.hasPaidOrg) setHasPaidOrgStatus(true);
+      } catch {
+        setPhoneVerified(false);
+      } finally {
+        setCheckingPhone(false);
+      }
+    };
+
+    syncIfNeeded();
   }, [userToken]);
 
   const { isLoading, error: orgLoadError, data, retry: retryOrgs } = useQuery(
@@ -1773,10 +1811,14 @@ const Dashboard = () => {
     }
   };
 
-  if (isLoading || checkingPhone) {
+  if (isLoading || checkingPhone || syncingOnboarding) {
     return (
       <div class="flex items-center justify-center h-64">
-        <div class="text-slate-400">Loading dashboard...</div>
+        <div class="text-slate-400">
+          {syncingOnboarding
+            ? "Confirming your $5.00 deposit..."
+            : "Loading dashboard..."}
+        </div>
       </div>
     );
   }
@@ -1798,7 +1840,20 @@ const Dashboard = () => {
     );
   }
 
-  if (phoneVerified === false) {
+  const hasPaidOrg = hasPaidOrgStatus ||
+    orgs.some(
+      (o: {
+        admin?: boolean;
+        balance?: number;
+        processedCheckoutSessions?: unknown;
+      }) =>
+        Boolean(o.admin) ||
+        (o.balance ?? 0) > 0 ||
+        (Array.isArray(o.processedCheckoutSessions) &&
+          o.processedCheckoutSessions.length > 0),
+    );
+
+  if (phoneVerified === false && !hasPaidOrg) {
     return (
       <PhoneVerification
         userToken={userToken}

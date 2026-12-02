@@ -1,5 +1,5 @@
 import Stripe from "stripe";
-import { db } from "../db.ts";
+import { db, id } from "../db.ts";
 import { withKeyedLock } from "../security.ts";
 import { captureEvent } from "./posthog.ts";
 
@@ -62,11 +62,13 @@ export const resolveAllowedCheckoutReturnUrl = (
 
 const createTopupCheckoutSession = async ({
   orgId,
+  userId,
   userEmail,
   successUrl,
   cancelUrl,
 }: {
-  orgId: string;
+  orgId?: string;
+  userId?: string;
   userEmail?: string;
   successUrl?: string;
   cancelUrl?: string;
@@ -79,21 +81,25 @@ const createTopupCheckoutSession = async ({
     cancelUrl,
     defaultCancelUrl,
   );
+  const checkoutType = orgId ? "balance_topup" : "onboarding_topup";
+  const metadata: Record<string, string> = {
+    ...(orgId ? { orgId } : {}),
+    ...(userId ? { userId } : {}),
+    product: "agentmail",
+    type: checkoutType,
+    amount: String(topupAmountDollars),
+  };
 
   const session = await getStripe().checkout.sessions.create({
     customer_email: userEmail || undefined,
-    client_reference_id: orgId,
-    metadata: {
-      orgId,
-      product: "agentmail",
-      type: "balance_topup",
-      amount: String(topupAmountDollars),
-    },
+    client_reference_id: orgId ?? userId,
+    metadata,
     payment_intent_data: {
       description: "AgentMail Prepaid Balance ($5.00)",
       metadata: {
         product: "agentmail",
-        orgId,
+        ...(orgId ? { orgId } : {}),
+        ...(userId ? { userId } : {}),
       },
     },
     mode: "payment",
@@ -118,9 +124,44 @@ const createTopupCheckoutSession = async ({
   return session.url;
 };
 
+const ensureOnboardingOrg = (userId: string): Promise<string | null> =>
+  withKeyedLock(`onboarding-user:${userId}`, async () => {
+    const { organizations: existing } = await db.query({
+      organizations: { $: { where: { "members.id": userId } } },
+    });
+    if (existing[0]?.id) return existing[0].id;
+
+    const { $users: users } = await db.query({
+      $users: { $: { where: { id: userId } } },
+    });
+    const userRecord = users[0];
+    if (!userRecord) return null;
+
+    const orgId = id();
+    const name = `${userRecord.email || "My"}'s Org`.slice(0, 100);
+    await db.transact([
+      db.tx.organizations[orgId]!.update({
+        name,
+        createdAt: Date.now(),
+        balance: 0,
+        trialUsed: true,
+      }),
+      db.tx.organizations[orgId]!.link({ members: userId }),
+      db.tx.organizations[orgId]!.link({ billingUser: userId }),
+    ]);
+
+    captureEvent(orgId, "organization_created", {
+      userId,
+      name,
+      skippedPhoneVerification: true,
+    });
+    return orgId;
+  });
+
 const applyCheckoutSession = async (
   sessionId: string,
   expectedOrgId?: string,
+  expectedUserId?: string,
 ): Promise<{
   success: boolean;
   orgId?: string;
@@ -128,18 +169,30 @@ const applyCheckoutSession = async (
   alreadyApplied?: boolean;
 }> => {
   const session = await getStripe().checkout.sessions.retrieve(sessionId);
+  const checkoutType = session.metadata?.type;
+  const isSupportedType = !checkoutType ||
+    checkoutType === "balance_topup" ||
+    checkoutType === "onboarding_topup";
   if (
     session.payment_status !== "paid" ||
     session.mode !== "payment" ||
     (session.status && session.status !== "complete") ||
     (session.currency && session.currency.toLowerCase() !== "usd") ||
     session.metadata?.product !== "agentmail" ||
-    (session.metadata?.type && session.metadata.type !== "balance_topup")
+    !isSupportedType
   ) {
     return { success: false };
   }
 
-  const orgId = session.metadata?.orgId || session.client_reference_id;
+  const metaUserId = session.metadata?.userId;
+  if (expectedUserId && metaUserId !== expectedUserId) {
+    return { success: false };
+  }
+
+  const orgId = session.metadata?.orgId ||
+    (checkoutType === "onboarding_topup" && metaUserId
+      ? await ensureOnboardingOrg(metaUserId)
+      : session.client_reference_id);
   if (!orgId || (expectedOrgId && orgId !== expectedOrgId)) {
     return { success: false };
   }

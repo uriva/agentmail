@@ -1,11 +1,23 @@
 import Stripe from "stripe";
 import { db } from "../db.ts";
+import { isAllowedSignupEmail } from "../security.ts";
 import { captureEvent } from "../services/posthog.ts";
 import {
   applyCheckoutSession,
   createTopupCheckoutSession,
   getStripe,
 } from "../services/stripe.ts";
+
+const resolveUserId = async (req: Request): Promise<string | null> => {
+  const authHeader = req.headers.get("authorization");
+  if (!authHeader?.startsWith("Bearer ")) return null;
+  try {
+    const user = await db.auth.verifyToken(authHeader.slice(7));
+    return user?.id ?? null;
+  } catch {
+    return null;
+  }
+};
 
 const createCheckout = async (
   req: Request,
@@ -144,4 +156,110 @@ const handleStripeWebhook = async (req: Request): Promise<Response> => {
   }
 };
 
-export { createCheckout, getBillingBalance, handleStripeWebhook, syncCheckout };
+const createOnboardingCheckout = async (
+  req: Request,
+  _params: Record<string, string>,
+  _orgId: string,
+): Promise<Response> => {
+  const userId = await resolveUserId(req);
+  if (!userId) {
+    return Response.json(
+      { error: "Invalid or missing authorization", code: "UNAUTHORIZED" },
+      { status: 401 },
+    );
+  }
+
+  const { $users: users } = await db.query({
+    $users: { $: { where: { id: userId } } },
+  });
+  const userRecord = users[0];
+  if (!userRecord || !isAllowedSignupEmail(userRecord.email ?? "")) {
+    return Response.json(
+      {
+        error: "Disposable or unsupported email domains are not allowed.",
+        code: "EMAIL_PROVIDER_NOT_ALLOWED",
+      },
+      { status: 403 },
+    );
+  }
+
+  const { organizations: existing } = await db.query({
+    organizations: { $: { where: { "members.id": userId } } },
+  });
+  const existingOrgId = existing[0]?.id;
+  const body = (await req.json().catch(() => ({}))) as {
+    successUrl?: string;
+    cancelUrl?: string;
+  };
+
+  const checkoutUrl = await createTopupCheckoutSession({
+    orgId: existingOrgId,
+    userId,
+    userEmail: userRecord.email,
+    successUrl: body.successUrl,
+    cancelUrl: body.cancelUrl,
+  });
+
+  captureEvent(existingOrgId ?? userId, "checkout_started", {
+    amount: 5,
+    source: "skip_phone_verification",
+  });
+
+  return Response.json({ data: { checkoutUrl } });
+};
+
+const syncOnboardingCheckout = async (
+  req: Request,
+  _params: Record<string, string>,
+  _orgId: string,
+): Promise<Response> => {
+  const userId = await resolveUserId(req);
+  if (!userId) {
+    return Response.json(
+      { error: "Invalid or missing authorization", code: "UNAUTHORIZED" },
+      { status: 401 },
+    );
+  }
+
+  const { sessionId } = (await req.json().catch(() => ({}))) as {
+    sessionId?: string;
+  };
+  if (
+    typeof sessionId !== "string" ||
+    !validCheckoutSessionIdPattern.test(sessionId)
+  ) {
+    return Response.json(
+      { error: "Valid sessionId is required", code: "BAD_REQUEST" },
+      { status: 400 },
+    );
+  }
+
+  const result = await applyCheckoutSession(sessionId, undefined, userId);
+  if (!result.success || !result.orgId) {
+    return Response.json(
+      {
+        error: "Checkout session not completed or invalid",
+        code: "PAYMENT_NOT_FOUND",
+      },
+      { status: 400 },
+    );
+  }
+
+  return Response.json({
+    data: {
+      success: true,
+      orgId: result.orgId,
+      balance: result.newBalance ?? 0,
+      alreadyApplied: result.alreadyApplied,
+    },
+  });
+};
+
+export {
+  createCheckout,
+  createOnboardingCheckout,
+  getBillingBalance,
+  handleStripeWebhook,
+  syncCheckout,
+  syncOnboardingCheckout,
+};

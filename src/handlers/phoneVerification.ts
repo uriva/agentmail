@@ -1,4 +1,5 @@
 import { db } from "../db.ts";
+import { isPayingOrg } from "../planData.ts";
 import {
   checkSlidingWindowLimit,
   isAllowedSignupEmail,
@@ -310,15 +311,20 @@ const getPhoneStatus = async (req: Request): Promise<Response> => {
     );
   }
 
-  const { $users: users } = await db.query({
-    $users: { $: { where: { id: userId } } },
-  });
+  const [{ $users: users }, { organizations }] = await Promise.all([
+    db.query({ $users: { $: { where: { id: userId } } } }),
+    db.query({ organizations: { $: { where: { "members.id": userId } } } }),
+  ]);
   const user = users[0];
+  const hasPaidOrg = organizations.some(
+    (org) => Boolean(org.admin) || isPayingOrg(org),
+  );
 
   return Response.json({
     data: {
       phone: user?.phone || null,
       phoneVerified: Boolean(user?.phoneVerified),
+      hasPaidOrg,
     },
   });
 };

@@ -351,27 +351,26 @@ const createAccount = async (
     }
 
     const currentBalance = org.balance ?? 0;
-    const isTrial = !isAdmin && !org.trialUsed;
+    const isPhoneVerified = Boolean(
+      org.billingUser?.phoneVerified ||
+        org.members?.some((m) => m.phoneVerified),
+    );
+    const isTrial = !isAdmin && !org.trialUsed && isPhoneVerified;
 
-    if (isTrial) {
-      const isPhoneVerified = Boolean(
-        org.billingUser?.phoneVerified ||
-          org.members?.some((m) => m.phoneVerified),
-      );
-      if (!isPhoneVerified) {
+    if (!isAdmin && !isTrial && currentBalance < 1) {
+      if (!org.trialUsed && !isPhoneVerified) {
         captureEvent(orgId, "account_creation_blocked", {
           reason: "phone_verification_required",
         });
         return Response.json(
           {
             error:
-              "Phone verification is required to claim your free 1-month trial",
+              "Phone verification or a $5 deposit is required to create a mailbox",
             code: "PHONE_VERIFICATION_REQUIRED",
           },
           { status: 403 },
         );
       }
-    } else if (!isAdmin && currentBalance < 1) {
       captureEvent(orgId, "account_creation_blocked", {
         reason: "insufficient_balance",
         balance: currentBalance,
