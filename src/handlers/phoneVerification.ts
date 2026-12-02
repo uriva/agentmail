@@ -8,13 +8,27 @@ import {
 import { captureEvent } from "../services/posthog.ts";
 import {
   checkTwilioVerification,
+  maxSmsOtpPricePerSegmentUsd,
+  resolveTwilioSmsSegmentPrice,
   startTwilioVerification,
 } from "../services/twilio.ts";
+
+type TokenVerifier = (token: string) => Promise<string | null>;
+
+const tokenVerifierForTestsCell: Array<TokenVerifier | null> = [null];
+
+export const setTokenVerifierForTests = (
+  verifier: TokenVerifier | null,
+): void => {
+  tokenVerifierForTestsCell[0] = verifier;
+};
 
 const getUserIdFromToken = async (req: Request): Promise<string | null> => {
   const authHeader = req.headers.get("authorization");
   if (!authHeader?.startsWith("Bearer ")) return null;
   const token = authHeader.slice(7);
+  const testVerifier = tokenVerifierForTestsCell[0];
+  if (testVerifier) return await testVerifier(token);
   try {
     const user = await db.auth.verifyToken(token);
     return user?.id ?? null;
@@ -51,7 +65,19 @@ const clientIpFromRequest = (req: Request): string | null => {
   return forwarded || null;
 };
 
-const checkSmsSendRateLimits = async ({
+export const highCostSmsRegionError =
+  "SMS verification is not available for this region. Use the $5 prepaid deposit option below to skip SMS verification and unlock your inbox right away.";
+
+type SmsOtpAuthResult =
+  | { ok: true }
+  | {
+    ok: false;
+    status: number;
+    code: string;
+    error: string;
+  };
+
+const checkSmsSendActorRateLimits = async ({
   userId,
   normalizedPhone,
   clientIp,
@@ -101,6 +127,10 @@ const checkSmsSendRateLimits = async ({
     return "Too many verification SMS requests from this network. Please try again later.";
   }
 
+  return null;
+};
+
+const checkSmsSendGlobalRateLimit = async (): Promise<string | null> => {
   if (
     !await checkSlidingWindowLimit({
       key: "sms-send:global:hour",
@@ -117,6 +147,90 @@ const checkSmsSendRateLimits = async ({
   }
 
   return null;
+};
+
+const checkSmsSendRateLimits = async ({
+  userId,
+  normalizedPhone,
+  clientIp,
+}: {
+  userId: string;
+  normalizedPhone: string;
+  clientIp: string | null;
+}): Promise<string | null> => {
+  const actorError = await checkSmsSendActorRateLimits({
+    userId,
+    normalizedPhone,
+    clientIp,
+  });
+  if (actorError) return actorError;
+  return await checkSmsSendGlobalRateLimit();
+};
+
+const checkSmsOtpDestinationPrice = async ({
+  userId,
+  normalizedPhone,
+}: {
+  userId: string;
+  normalizedPhone: string;
+}): Promise<SmsOtpAuthResult> => {
+  const pricing = await resolveTwilioSmsSegmentPrice(normalizedPhone);
+  if (!pricing || pricing.pricePerSegmentUsd > maxSmsOtpPricePerSegmentUsd) {
+    captureEvent(userId, "phone_code_blocked", {
+      reason: "high_cost_sms_region",
+      isoCountry: pricing?.isoCountry ?? null,
+      pricePerSegmentUsd: pricing?.pricePerSegmentUsd ?? null,
+    });
+    return {
+      ok: false,
+      status: 403,
+      code: "HIGH_COST_SMS_REGION",
+      error: highCostSmsRegionError,
+    };
+  }
+  return { ok: true };
+};
+
+const authorizeSmsOtpSend = async ({
+  userId,
+  normalizedPhone,
+  clientIp,
+}: {
+  userId: string;
+  normalizedPhone: string;
+  clientIp: string | null;
+}): Promise<SmsOtpAuthResult> => {
+  const actorError = await checkSmsSendActorRateLimits({
+    userId,
+    normalizedPhone,
+    clientIp,
+  });
+  if (actorError) {
+    return {
+      ok: false,
+      status: 429,
+      code: "RATE_LIMITED",
+      error: actorError,
+    };
+  }
+
+  const priceCheck = await checkSmsOtpDestinationPrice({
+    userId,
+    normalizedPhone,
+  });
+  if (!priceCheck.ok) return priceCheck;
+
+  const globalError = await checkSmsSendGlobalRateLimit();
+  if (globalError) {
+    return {
+      ok: false,
+      status: 429,
+      code: "RATE_LIMITED",
+      error: globalError,
+    };
+  }
+
+  return { ok: true };
 };
 
 const sendPhoneCode = async (req: Request): Promise<Response> => {
@@ -178,15 +292,15 @@ const sendPhoneCode = async (req: Request): Promise<Response> => {
     );
   }
 
-  const rateLimitError = await checkSmsSendRateLimits({
+  const smsAuth = await authorizeSmsOtpSend({
     userId,
     normalizedPhone,
     clientIp: clientIpFromRequest(req),
   });
-  if (rateLimitError) {
+  if (!smsAuth.ok) {
     return Response.json(
-      { error: rateLimitError, code: "RATE_LIMITED" },
-      { status: 429 },
+      { error: smsAuth.error, code: smsAuth.code },
+      { status: smsAuth.status },
     );
   }
 
@@ -330,6 +444,7 @@ const getPhoneStatus = async (req: Request): Promise<Response> => {
 };
 
 export {
+  authorizeSmsOtpSend,
   checkSmsSendRateLimits,
   getPhoneStatus,
   sendPhoneCode,
