@@ -214,8 +214,9 @@ export const PhoneVerification = ({
             Prefer not to share a phone number?
           </div>
           <p class="text-xs text-slate-400 mb-3 leading-relaxed">
-            Skip SMS verification with a $5 prepaid deposit (5 mailbox-months at
-            $1/mo, never expires) and unlock OTP &amp; signup emails right away.
+            Skip SMS verification with a $5 prepaid deposit via card or crypto
+            (USDC). Gives you 5 mailbox-months at $1/mo (never expires) and
+            unlocks OTP &amp; signup emails right away.
           </p>
           <button
             type="button"
