@@ -217,6 +217,10 @@ Deno.test("Billing & account expiration flow", async (t) => {
     assertEquals(res.status, 200);
     const text = await res.text();
     assertEquals(text.includes("support@theagentmail.net"), true);
+    assertEquals(text.includes("https://theagentmail.net/self-host"), true);
+    assertEquals(text.includes("https://api.theagentmail.net/mcp"), true);
+    assertEquals(text.includes("hermes plugins install theagentmail"), true);
+    assertEquals(text.includes("USDC"), true);
   });
 
   await t.step(
