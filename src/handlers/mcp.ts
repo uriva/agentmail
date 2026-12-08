@@ -1,4 +1,5 @@
 import { createAccount, getAccount, listAccounts } from "./accounts.ts";
+import type { ApiKeyScope } from "./apiKeys.ts";
 import { getAttachmentUrl } from "./attachments.ts";
 import { getBillingBalance } from "./billing.ts";
 import { getMessage, listMessages, sendMessage } from "./messages.ts";
@@ -75,12 +76,26 @@ const requiredWithAccount = (
   fields: readonly string[],
 ): readonly string[] => (scoped ? fields : ["accountId", ...fields]);
 
-const buildToolList = (scoped: boolean): readonly McpToolDef[] => [
-  ...(scoped
-    ? []
-    : [
-      {
-        name: "list_mailboxes",
+const readOnlyMcpTools = new Set([
+  "list_mailboxes",
+  "get_balance",
+  "get_mailbox",
+  "list_messages",
+  "get_message",
+  "get_attachment_url",
+  "list_webhooks",
+]);
+
+const buildToolList = (
+  scoped: boolean,
+  isReadOnly: boolean,
+): readonly McpToolDef[] =>
+  ([
+    ...(scoped
+      ? []
+      : [
+        {
+          name: "list_mailboxes",
         title: "List Mailboxes",
         description:
           "List all @theagentmail.net mailboxes in your organization.",
@@ -338,7 +353,9 @@ const buildToolList = (scoped: boolean): readonly McpToolDef[] => [
         },
       },
     ]),
-];
+  ] as readonly McpToolDef[]).filter((tool) =>
+    !isReadOnly || Boolean(tool.annotations.readOnlyHint)
+  );
 
 const jsonReq = (method: string, body?: unknown): Request =>
   new Request("https://api.theagentmail.net/mcp", {
@@ -364,8 +381,28 @@ const callToolHandler = (
   args: Record<string, unknown>,
   orgId: string,
   scopedAccountId?: string,
+  isReadOnly = false,
 ): Promise<Response> | null => {
   const isOrg = !scopedAccountId;
+  if (isReadOnly && !readOnlyMcpTools.has(name)) {
+    const knownWriteTools = new Set([
+      "create_mailbox",
+      "send_email",
+      "create_webhook",
+      "delete_webhook",
+    ]);
+    return knownWriteTools.has(name)
+      ? Promise.resolve(
+        Response.json(
+          {
+            error: "Read-only API key cannot invoke write tools",
+            code: "FORBIDDEN",
+          },
+          { status: 403 },
+        ),
+      )
+      : null;
+  }
   if (name === "list_mailboxes") {
     return isOrg
       ? listAccounts(jsonReq("GET"), {}, orgId)
@@ -513,7 +550,9 @@ const processRpcMessage = async (
   rpc: JsonRpcRequest,
   orgId: string,
   accountId?: string,
+  scope?: ApiKeyScope,
 ): Promise<Record<string, unknown> | null> => {
+  const isReadOnly = scope === "read";
   if (!rpc || rpc.jsonrpc !== "2.0" || typeof rpc.method !== "string") {
     return jsonRpcErrorBody(null, -32600, "Invalid JSON-RPC request");
   }
@@ -537,7 +576,7 @@ const processRpcMessage = async (
   }
   if (rpc.method === "tools/list") {
     return jsonRpcResultBody(id, {
-      tools: buildToolList(Boolean(accountId) || !orgId),
+      tools: buildToolList(Boolean(accountId) || !orgId, isReadOnly),
     });
   }
   if (rpc.method === "tools/call") {
@@ -556,7 +595,7 @@ const processRpcMessage = async (
     const args = params.arguments && typeof params.arguments === "object"
       ? (params.arguments as Record<string, unknown>)
       : {};
-    const pending = callToolHandler(name, args, orgId, accountId);
+    const pending = callToolHandler(name, args, orgId, accountId, isReadOnly);
     if (!pending) {
       return jsonRpcErrorBody(id, -32601, `Unknown tool: ${name}`);
     }
@@ -600,6 +639,7 @@ export const handleMcp = async (
   _params: Record<string, string>,
   orgId: string,
   accountId?: string,
+  scope?: ApiKeyScope,
 ): Promise<Response> => {
   const payload = (await req.json().catch(() => null)) as
     | JsonRpcRequest
@@ -622,7 +662,7 @@ export const handleMcp = async (
     }
     const results = (
       await Promise.all(
-        payload.map((msg) => processRpcMessage(msg, orgId, accountId)),
+        payload.map((msg) => processRpcMessage(msg, orgId, accountId, scope)),
       )
     ).filter((r): r is Record<string, unknown> => r !== null);
     return results.length === 0
@@ -630,7 +670,7 @@ export const handleMcp = async (
       : Response.json(results);
   }
 
-  const result = await processRpcMessage(payload, orgId, accountId);
+  const result = await processRpcMessage(payload, orgId, accountId, scope);
   if (result === null) {
     return new Response(null, { status: 202 });
   }

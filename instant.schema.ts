@@ -19,6 +19,7 @@ const _schema = i.schema({
       keyHash: i.string().unique(),
       prefix: i.string(),
       name: i.string(),
+      scope: i.string().optional(),
       createdAt: i.number().indexed(),
       lastUsedAt: i.number().optional(),
     }),

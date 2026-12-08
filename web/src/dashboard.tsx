@@ -987,7 +987,13 @@ const AccountApiKey = ({
   });
 
   const [creating, setCreating] = useState(false);
+  const [selectedScope, setSelectedScope] = useState<"read_write" | "read">(
+    "read_write",
+  );
   const [createdKey, setCreatedKey] = useState<string | null>(null);
+  const [createdKeyScope, setCreatedKeyScope] = useState<
+    "read_write" | "read"
+  >("read_write");
   const [createError, setCreateError] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -1003,7 +1009,12 @@ const AccountApiKey = ({
         {
           method: "POST",
           headers: apiHeaders(userToken, orgId),
-          body: JSON.stringify({ name: "Account key" }),
+          body: JSON.stringify({
+            name: selectedScope === "read"
+              ? "Account key (read-only)"
+              : "Account key",
+            scope: selectedScope,
+          }),
         },
       );
       if (!res.ok) {
@@ -1012,6 +1023,7 @@ const AccountApiKey = ({
       }
       const { data: keyData } = await res.json();
       setCreatedKey(keyData.key);
+      setCreatedKeyScope(keyData.scope === "read" ? "read" : "read_write");
     } catch (e: unknown) {
       setCreateError(e instanceof Error ? e.message : "Unknown error");
     } finally {
@@ -1075,8 +1087,13 @@ const AccountApiKey = ({
 
       {createdKey && (
         <div class="p-3 bg-emerald-900/30 border border-emerald-700 rounded-lg space-y-2.5">
-          <div class="text-emerald-300 text-sm">
-            Key created. Copy it now -- it won't be shown again.
+          <div class="text-emerald-300 text-sm flex items-center gap-2 flex-wrap">
+            <span>Key created. Copy it now -- it won't be shown again.</span>
+            {createdKeyScope === "read" && (
+              <span class="px-1.5 py-0.5 text-[11px] font-medium bg-amber-900/50 text-amber-300 border border-amber-700/60 rounded">
+                Read-only
+              </span>
+            )}
           </div>
           <div class="flex items-center gap-2">
             <code class="flex-1 bg-slate-900 text-emerald-200 px-3 py-2 rounded font-mono text-xs break-all select-all">
@@ -1125,6 +1142,7 @@ const AccountApiKey = ({
                 id: string;
                 prefix: string;
                 name: string;
+                scope?: string;
                 createdAt: number;
               },
             ) => (
@@ -1132,9 +1150,16 @@ const AccountApiKey = ({
                 key={k.id}
                 class="flex items-center justify-between p-2 bg-slate-900 rounded border border-slate-700"
               >
-                <span class="text-sm text-white font-mono">
-                  {k.prefix}...
-                </span>
+                <div class="flex items-center gap-2">
+                  <span class="text-sm text-white font-mono">
+                    {k.prefix}...
+                  </span>
+                  {k.scope === "read" && (
+                    <span class="px-1.5 py-0.5 text-[11px] font-medium bg-amber-900/40 text-amber-300 border border-amber-700/60 rounded">
+                      Read-only
+                    </span>
+                  )}
+                </div>
                 <button
                   onClick={() => handleDelete(k.id)}
                   disabled={deletingId === k.id}
@@ -1148,15 +1173,37 @@ const AccountApiKey = ({
         </div>
       )}
 
-      {!isLoading && keys.length === 0 && !createdKey && (
-        <button
-          onClick={handleCreate}
-          disabled={creating}
-          class="w-full px-3 py-2 bg-blue-600 hover:bg-blue-500 disabled:bg-slate-700 disabled:text-slate-500 text-white text-sm font-medium rounded-lg transition-colors flex items-center justify-center gap-2"
-        >
-          {creating && <Spinner />}
-          <span>{creating ? "Creating..." : "Generate API Key"}</span>
-        </button>
+      {!isLoading && !createdKey && (
+        <div class="flex items-center gap-2">
+          <select
+            value={selectedScope}
+            onChange={(e: Event) =>
+              setSelectedScope(
+                (e.target as HTMLSelectElement).value === "read"
+                  ? "read"
+                  : "read_write",
+              )}
+            aria-label="API key scope"
+            class="bg-slate-900 border border-slate-700 text-slate-200 text-xs rounded-lg px-2.5 py-2 focus:border-blue-500 focus:outline-none"
+          >
+            <option value="read_write">Read &amp; Send</option>
+            <option value="read">Read-only</option>
+          </select>
+          <button
+            onClick={handleCreate}
+            disabled={creating}
+            class="flex-1 px-3 py-2 bg-blue-600 hover:bg-blue-500 disabled:bg-slate-700 disabled:text-slate-500 text-white text-sm font-medium rounded-lg transition-colors flex items-center justify-center gap-2"
+          >
+            {creating && <Spinner />}
+            <span>
+              {creating
+                ? "Creating..."
+                : keys.length > 0
+                ? "Add API Key"
+                : "Generate API Key"}
+            </span>
+          </button>
+        </div>
       )}
 
       {createError && <div class="text-red-400 text-sm">{createError}</div>}

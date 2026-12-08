@@ -1,5 +1,5 @@
 import { resolve } from "node:path";
-import { db } from "./db.ts";
+import { db, isMockMode } from "./db.ts";
 import {
   createAccount,
   deleteAccount,
@@ -8,10 +8,12 @@ import {
   listAccounts,
 } from "./handlers/accounts.ts";
 import {
+  type ApiKeyScope,
   createAccountApiKey,
   createApiKey,
   deleteApiKey,
   listApiKeys,
+  normalizeApiKeyScope,
 } from "./handlers/apiKeys.ts";
 import { getAttachmentUrl } from "./handlers/attachments.ts";
 import {
@@ -46,7 +48,10 @@ import {
   deleteWebhook,
   listWebhooks,
 } from "./handlers/webhooks.ts";
+import { printLocalMockBanner, seedLocalMockState } from "./localMock.ts";
+import { sanitizeAttachmentFilename } from "./security.ts";
 import { trackBackgroundTask } from "./services/posthog.ts";
+import { readMockAttachment } from "./services/storage.ts";
 import type { ApiError } from "./types.ts";
 
 type AuthType =
@@ -63,6 +68,7 @@ type RouteHandler = (
   params: Record<string, string>,
   orgId: string,
   accountId?: string,
+  scope?: ApiKeyScope,
 ) => Promise<Response>;
 
 type Route = {
@@ -82,7 +88,9 @@ const hashApiKey = async (key: string): Promise<string> => {
 
 const authenticateApiKey = async (
   req: Request,
-): Promise<{ orgId: string; accountId: string | null } | null> => {
+): Promise<
+  { orgId: string; accountId: string | null; scope: ApiKeyScope } | null
+> => {
   const authHeader = req.headers.get("authorization");
   if (!authHeader?.startsWith("Bearer ")) return null;
 
@@ -110,6 +118,7 @@ const authenticateApiKey = async (
   return {
     orgId: apiKeyRecord.organization.id,
     accountId: apiKeyRecord.account?.id ?? null,
+    scope: normalizeApiKeyScope(apiKeyRecord.scope),
   };
 };
 
@@ -323,6 +332,42 @@ const routes: readonly Route[] = [
   route("POST", "/mcp", handleMcp, "optionalApiKeyOrUserToken"),
   route("DELETE", "/mcp", handleMcpDelete, "none"),
 
+  // Local mock attachment download (active only when AGENTMAIL_MOCK=1 or DENO_ENV=test)
+  route(
+    "GET",
+    "/v1/mock/attachments/:storageKey",
+    (req, params) => {
+      if (!isMockMode() && Deno.env.get("DENO_ENV") !== "test") {
+        return Promise.resolve(
+          Response.json({ error: "Not found", code: "NOT_FOUND" }, {
+            status: 404,
+          }),
+        );
+      }
+      const key = decodeURIComponent(params.storageKey ?? "");
+      const entry = readMockAttachment(key);
+      if (!entry) {
+        return Promise.resolve(
+          Response.json({ error: "Attachment not found", code: "NOT_FOUND" }, {
+            status: 404,
+          }),
+        );
+      }
+      const filename = sanitizeAttachmentFilename(
+        new URL(req.url).searchParams.get("filename") ?? "attachment",
+      );
+      return Promise.resolve(
+        new Response(new Uint8Array(entry.data), {
+          headers: {
+            "Content-Type": entry.contentType,
+            "Content-Disposition": `attachment; filename="${filename}"`,
+          },
+        }),
+      );
+    },
+    "none",
+  ),
+
   // Health
   route(
     "GET",
@@ -410,10 +455,11 @@ const resolveAuth = async (
 ): Promise<{
   orgId: string | null;
   accountId: string | null;
+  scope: ApiKeyScope;
   error: Response | null;
 }> => {
   if (authType === "none") {
-    return { orgId: "", accountId: null, error: null };
+    return { orgId: "", accountId: null, scope: "read_write", error: null };
   }
 
   if (authType === "accountApiKey") {
@@ -422,6 +468,7 @@ const resolveAuth = async (
       return {
         orgId: null,
         accountId: null,
+        scope: "read_write",
         error: jsonError(
           req,
           401,
@@ -434,6 +481,7 @@ const resolveAuth = async (
       return {
         orgId: null,
         accountId: null,
+        scope: "read_write",
         error: jsonError(
           req,
           403,
@@ -442,7 +490,12 @@ const resolveAuth = async (
         ),
       };
     }
-    return { orgId: result.orgId, accountId: result.accountId, error: null };
+    return {
+      orgId: result.orgId,
+      accountId: result.accountId,
+      scope: result.scope,
+      error: null,
+    };
   }
 
   if (authType === "orgApiKeyOrUserToken") {
@@ -452,6 +505,7 @@ const resolveAuth = async (
         return {
           orgId: null,
           accountId: null,
+          scope: "read_write",
           error: jsonError(
             req,
             403,
@@ -460,45 +514,57 @@ const resolveAuth = async (
           ),
         };
       }
-      return { orgId: apiKeyResult.orgId, accountId: null, error: null };
+      return {
+        orgId: apiKeyResult.orgId,
+        accountId: null,
+        scope: apiKeyResult.scope,
+        error: null,
+      };
     }
     const orgId = await authenticateUserToken(req);
-    return orgId ? { orgId, accountId: null, error: null } : {
-      orgId: null,
-      accountId: null,
-      error: jsonError(
-        req,
-        401,
-        "Invalid or missing credentials",
-        "UNAUTHORIZED",
-      ),
-    };
+    return orgId
+      ? { orgId, accountId: null, scope: "read_write", error: null }
+      : {
+        orgId: null,
+        accountId: null,
+        scope: "read_write",
+        error: jsonError(
+          req,
+          401,
+          "Invalid or missing credentials",
+          "UNAUTHORIZED",
+        ),
+      };
   }
 
   if (authType === "optionalApiKeyOrUserToken") {
     const authHeader = req.headers.get("authorization");
     if (!authHeader) {
-      return { orgId: "", accountId: null, error: null };
+      return { orgId: "", accountId: null, scope: "read_write", error: null };
     }
     const apiKeyResult = await authenticateApiKey(req);
     if (apiKeyResult) {
       return {
         orgId: apiKeyResult.orgId,
         accountId: apiKeyResult.accountId,
+        scope: apiKeyResult.scope,
         error: null,
       };
     }
     const orgId = await authenticateUserToken(req);
-    return orgId ? { orgId, accountId: null, error: null } : {
-      orgId: null,
-      accountId: null,
-      error: jsonError(
-        req,
-        401,
-        "Invalid or missing credentials",
-        "UNAUTHORIZED",
-      ),
-    };
+    return orgId
+      ? { orgId, accountId: null, scope: "read_write", error: null }
+      : {
+        orgId: null,
+        accountId: null,
+        scope: "read_write",
+        error: jsonError(
+          req,
+          401,
+          "Invalid or missing credentials",
+          "UNAUTHORIZED",
+        ),
+      };
   }
 
   if (authType === "apiKeyOrUserToken") {
@@ -507,35 +573,42 @@ const resolveAuth = async (
       return {
         orgId: apiKeyResult.orgId,
         accountId: apiKeyResult.accountId,
+        scope: apiKeyResult.scope,
         error: null,
       };
     }
     const orgId = await authenticateUserToken(req);
-    return orgId ? { orgId, accountId: null, error: null } : {
-      orgId: null,
-      accountId: null,
-      error: jsonError(
-        req,
-        401,
-        "Invalid or missing credentials",
-        "UNAUTHORIZED",
-      ),
-    };
+    return orgId
+      ? { orgId, accountId: null, scope: "read_write", error: null }
+      : {
+        orgId: null,
+        accountId: null,
+        scope: "read_write",
+        error: jsonError(
+          req,
+          401,
+          "Invalid or missing credentials",
+          "UNAUTHORIZED",
+        ),
+      };
   }
 
   if (authType === "userToken") {
     const orgId = await authenticateUserToken(req);
-    return orgId ? { orgId, accountId: null, error: null } : {
-      orgId: null,
-      accountId: null,
-      error: jsonError(
-        req,
-        401,
-        "Invalid or missing user token",
-        "UNAUTHORIZED",
-        true,
-      ),
-    };
+    return orgId
+      ? { orgId, accountId: null, scope: "read_write", error: null }
+      : {
+        orgId: null,
+        accountId: null,
+        scope: "read_write",
+        error: jsonError(
+          req,
+          401,
+          "Invalid or missing user token",
+          "UNAUTHORIZED",
+          true,
+        ),
+      };
   }
 
   // userTokenOptionalOrg
@@ -544,6 +617,7 @@ const resolveAuth = async (
     return {
       orgId: null,
       accountId: null,
+      scope: "read_write",
       error: jsonError(req, 401, "Missing authorization", "UNAUTHORIZED", true),
     };
   }
@@ -557,12 +631,14 @@ const resolveAuth = async (
     return {
       orgId: organizations[0]?.id ?? "",
       accountId: null,
+      scope: "read_write",
       error: null,
     };
   } catch {
     return {
       orgId: null,
       accountId: null,
+      scope: "read_write",
       error: jsonError(req, 401, "Invalid user token", "UNAUTHORIZED", true),
     };
   }
@@ -587,11 +663,21 @@ const handleRequest = async (req: Request): Promise<Response> => {
   const isDashboardRoute = matchedRoute.authType === "userToken" ||
     matchedRoute.authType === "userTokenOptionalOrg";
 
-  const { orgId, accountId, error: authError } = await resolveAuth(
+  const { orgId, accountId, scope, error: authError } = await resolveAuth(
     req,
     matchedRoute.authType,
   );
   if (authError) return authError;
+
+  const pathname = new URL(req.url).pathname;
+  if (scope === "read" && req.method !== "GET" && pathname !== "/mcp") {
+    return jsonError(
+      req,
+      403,
+      "Read-only API key cannot perform write operations",
+      "FORBIDDEN",
+    );
+  }
 
   if (accountId) {
     const routeAccountId = params.accountId;
@@ -614,6 +700,7 @@ const handleRequest = async (req: Request): Promise<Response> => {
       params,
       orgId!,
       accountId ?? undefined,
+      scope,
     );
     for (
       const [key, value] of Object.entries(
@@ -745,5 +832,10 @@ const handler = async (req: Request): Promise<Response> => {
 export { handleRequest };
 
 if (import.meta.main) {
-  Deno.serve({ port: Number(Deno.env.get("PORT") ?? 8000) }, handler);
+  const port = Number(Deno.env.get("PORT") ?? 8000);
+  if (isMockMode()) {
+    const seed = await seedLocalMockState();
+    printLocalMockBanner(seed, port);
+  }
+  Deno.serve({ port }, handler);
 }

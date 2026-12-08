@@ -1,5 +1,17 @@
 import { db, id } from "../db.ts";
 
+export type ApiKeyScope = "read" | "read_write";
+
+export const normalizeApiKeyScope = (raw: unknown): ApiKeyScope =>
+  raw === "read" ? "read" : "read_write";
+
+const parseRequestedScope = (raw: unknown): ApiKeyScope | null =>
+  raw === undefined
+    ? "read_write"
+    : raw === "read" || raw === "read_write"
+    ? raw
+    : null;
+
 const generateApiKey = (): string => {
   const bytes = new Uint8Array(32);
   crypto.getRandomValues(bytes);
@@ -30,7 +42,15 @@ export const createApiKey = async (
   const body = await req.json();
   const name = body.name || "Default";
   const accountId: string | undefined = body.accountId;
+  const scope = parseRequestedScope(body.scope);
   const orgId = _orgId;
+
+  if (!scope) {
+    return Response.json(
+      { error: "scope must be 'read' or 'read_write'", code: "BAD_REQUEST" },
+      { status: 400 },
+    );
+  }
 
   if (!orgId) {
     return Response.json(
@@ -65,6 +85,7 @@ export const createApiKey = async (
       keyHash,
       prefix,
       name,
+      scope,
       createdAt: Date.now(),
     }),
     db.tx.apiKeys[keyId]!.link({ organization: orgId }),
@@ -82,6 +103,7 @@ export const createApiKey = async (
       key: plainKey,
       prefix,
       name,
+      scope,
       accountId: accountId ?? null,
       createdAt: Date.now(),
     },
@@ -105,6 +127,7 @@ export const listApiKeys = async (
       id: k.id,
       prefix: k.prefix,
       name: k.name,
+      scope: normalizeApiKeyScope(k.scope),
       accountId: k.account?.id ?? null,
       accountAddress: k.account?.address ?? null,
       createdAt: k.createdAt,
@@ -134,11 +157,21 @@ export const createAccountApiKey = async (
   }
 
   let name = "Default";
+  let rawScope: unknown = undefined;
   try {
     const body = await req.json();
     name = body.name || name;
+    rawScope = body.scope;
   } catch {
     // empty body is fine
+  }
+
+  const scope = parseRequestedScope(rawScope);
+  if (!scope) {
+    return Response.json(
+      { error: "scope must be 'read' or 'read_write'", code: "BAD_REQUEST" },
+      { status: 400 },
+    );
   }
 
   const plainKey = generateApiKey();
@@ -152,6 +185,7 @@ export const createAccountApiKey = async (
       keyHash,
       prefix,
       name,
+      scope,
       createdAt: Date.now(),
     }),
     db.tx.apiKeys[keyId]!.link({ organization: orgId }),
@@ -166,6 +200,7 @@ export const createAccountApiKey = async (
       key: plainKey,
       prefix,
       name,
+      scope,
       accountId,
       createdAt: Date.now(),
     },
