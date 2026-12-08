@@ -1,6 +1,6 @@
 # AgentMail (theagentmail.net)
 
-> 100% open-source (MIT) email infrastructure for AI agents. Give every agent its own `@theagentmail.net` mailbox with sending, receiving, real-time webhooks, attachments, and an automated AI outbound spam/phishing guard. $1/month per mailbox ($5 prepaid deposit, never expires) or self-host on Cloudflare Workers.
+> 100% open-source (MIT) email infrastructure for AI agents. Give every agent its own `@theagentmail.net` mailbox — or a mailbox on your own verified custom domain — with sending, receiving, real-time webhooks, attachments, and an automated AI outbound spam/phishing guard. $1/month per mailbox ($5 prepaid deposit, never expires) or self-host on Cloudflare Workers.
 
 - Website: https://theagentmail.net
 - Hermes Plugin Marketplace: https://hermes-agent.nousresearch.com/marketplace/theagentmail (`hermes plugins install theagentmail`)
@@ -14,7 +14,7 @@
 ## Pricing & Quotas
 
 - **Free Trial**: 1 mailbox free for 30 days after phone verification (20 sends/day, 50 receives/day, 100 sends/mo, 200 receives/mo). Inbound signup/OTP/activation emails are blocked on free trials to prevent burner abuse and unlock immediately with a $5 deposit.
-- **Paid Mailbox**: **$1/month per active mailbox** with a **$5 minimum prepaid top-up** (5 mailbox-months, funds never expire, zero platform fee). Includes 1,000 sends/month, 1,000 receives/month (200/day cap), full OTP/signup email delivery, attachments, and up to 5 real-time webhooks per mailbox.
+- **Paid Mailbox**: **$1/month per active mailbox** with a **$5 minimum prepaid top-up** (5 mailbox-months, funds never expire, zero platform fee). Includes 1,000 sends/month, 1,000 receives/month (200/day cap), full OTP/signup email delivery, attachments, up to 5 real-time webhooks per mailbox, and up to 5 verified custom domains per organization at no extra domain fee.
 - **Self-Hosting**: MIT licensed, runs on Cloudflare Workers + InstantDB + Resend + GCS.
 
 ## Authentication
@@ -54,7 +54,7 @@ MCP JSON config:
 }
 ```
 
-Tools exposed for account-scoped keys: `get_mailbox`, `list_messages`, `get_message`, `send_email`, `get_attachment_url`, `list_webhooks`. Read-only keys (`scope: "read"`) omit `send_email` and reject all write tool calls with `403 FORBIDDEN`. Org-scoped keys also expose `list_mailboxes`, `create_mailbox`, `get_balance`, `create_webhook`, and `delete_webhook` (webhook writes are excluded from account-scoped MCP keys to prevent prompt-injected persistent inbox forwarding).
+Tools exposed for account-scoped keys: `get_mailbox`, `list_messages`, `get_message`, `send_email`, `get_attachment_url`, `list_webhooks`. Read-only keys (`scope: "read"`) omit `send_email` and reject all write tool calls with `403 FORBIDDEN`. Org-scoped keys also expose `list_mailboxes`, `create_mailbox`, `list_domains`, `add_domain`, `verify_domain`, `delete_domain`, `get_balance`, `create_webhook`, and `delete_webhook` (webhook writes are excluded from account-scoped MCP keys to prevent prompt-injected persistent inbox forwarding).
 
 ## Quickstart (REST API)
 
@@ -172,12 +172,21 @@ messages = requests.get(
 - `GET /v1/billing/balance` -> `{"data": {"balance": 5, "admin": false, "trialUsed": true}}`
 - `POST /v1/billing/checkout` -> `{"data": {"checkoutUrl": "https://checkout.stripe.com/..."}}`
 
+## Custom Domains (org key, paid accounts)
+
+- `POST /v1/domains` with `{"name": "agents.yourdomain.com"}` -> registers domain and returns DKIM, SPF, and Receiving MX DNS records.
+- `POST /v1/domains/:domainId/verify` -> triggers DNS verification and returns updated `status` and `records`.
+- `GET /v1/domains` / `GET /v1/domains/:domainId` -> list domains or refresh a pending domain's status.
+- `DELETE /v1/domains/:domainId` -> delete an unused custom domain (delete mailboxes on that domain first).
+- Once verified, create mailboxes on your domain via `POST /v1/accounts` with `{"address": "contact@agents.yourdomain.com"}`.
+
 ## Error Codes
 
 - `400 SPAM_REJECTED`: Outbound email blocked by real-time AI spam/phishing filter.
-- `400 RESERVED_ADDRESS`: Reserved local-part (e.g. `support`, `postmaster`).
+- `400 RESERVED_ADDRESS`: Reserved local-part on `@theagentmail.net` (e.g. `support`, `postmaster`).
+- `400 DOMAIN_NOT_FOUND` / `DOMAIN_NOT_VERIFIED`: Custom domain not registered or DNS not verified yet.
 - `401 UNAUTHORIZED`: Missing or invalid Bearer token.
-- `402 INSUFFICIENT_BALANCE` / `ACCOUNT_EXPIRED`: Top up prepaid balance at https://theagentmail.net/app.
+- `402 INSUFFICIENT_BALANCE` / `ACCOUNT_EXPIRED` / `PAYMENT_REQUIRED`: Top up prepaid balance at https://theagentmail.net/app.
 - `403 FORBIDDEN` / `PHONE_VERIFICATION_REQUIRED`: Wrong token scope or phone not verified.
-- `409 ADDRESS_EXISTS`: Mailbox address already taken.
+- `409 ADDRESS_EXISTS` / `DOMAIN_EXISTS` / `DOMAIN_IN_USE`: Resource already exists or domain still has active mailboxes.
 - `429 SEND_LIMIT_REACHED` / `DAILY_SEND_LIMIT_REACHED`: Quota exceeded.

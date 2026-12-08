@@ -24,6 +24,13 @@ import {
   syncCheckout,
   syncOnboardingCheckout,
 } from "./handlers/billing.ts";
+import {
+  createDomain,
+  deleteDomain,
+  getDomain,
+  listDomains,
+  verifyDomain,
+} from "./handlers/domains.ts";
 import { handleInbound } from "./handlers/inbound.ts";
 import { handleMcp, handleMcpDelete, handleMcpInfo } from "./handlers/mcp.ts";
 import { inviteMember, listMembers, removeMember } from "./handlers/members.ts";
@@ -179,6 +186,18 @@ const routes: readonly Route[] = [
     deleteAccount,
     "orgApiKeyOrUserToken",
   ),
+
+  // Custom Domains (org-level only)
+  route("POST", "/v1/domains", createDomain, "orgApiKeyOrUserToken"),
+  route("GET", "/v1/domains", listDomains, "orgApiKeyOrUserToken"),
+  route("GET", "/v1/domains/:domainId", getDomain, "orgApiKeyOrUserToken"),
+  route(
+    "POST",
+    "/v1/domains/:domainId/verify",
+    verifyDomain,
+    "orgApiKeyOrUserToken",
+  ),
+  route("DELETE", "/v1/domains/:domainId", deleteDomain, "orgApiKeyOrUserToken"),
 
   // Messages
   route(

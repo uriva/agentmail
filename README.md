@@ -3,9 +3,10 @@
 [![mcptry](https://mcptry.com/badge/net.theagentmail/agentmail)](https://mcptry.com/servers/net.theagentmail/agentmail)
 
 Open-source (MIT) email infrastructure for AI agents. Give every agent its own
-`@theagentmail.net` mailbox with sending, receiving, real-time webhooks,
-attachments, and a real-time AI spam/phishing guard — **$1/month per mailbox**
-(first mailbox free for 30 days) or self-host on Cloudflare Workers.
+`@theagentmail.net` (or verified custom domain) mailbox with sending, receiving,
+real-time webhooks, attachments, and a real-time AI spam/phishing guard —
+**$1/month per mailbox** (first mailbox free for 30 days) or self-host on
+Cloudflare Workers.
 
 - **Hosted app**: [https://theagentmail.net](https://theagentmail.net)
 - **Hermes Plugin Marketplace**:

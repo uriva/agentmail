@@ -71,6 +71,14 @@ const _schema = i.schema({
       active: i.boolean(),
       createdAt: i.number().indexed(),
     }),
+    domains: i.entity({
+      name: i.string().unique().indexed(),
+      resendDomainId: i.string().unique().indexed(),
+      status: i.string().indexed(),
+      records: i.json().optional(),
+      createdAt: i.number().indexed(),
+      verifiedAt: i.number().optional(),
+    }),
   },
   links: {
     orgAccounts: {
@@ -151,6 +159,15 @@ const _schema = i.schema({
         label: "billingUser",
       },
       reverse: { on: "$users", has: "many", label: "billingOrgs" },
+    },
+    orgDomains: {
+      forward: {
+        on: "domains",
+        has: "one",
+        label: "organization",
+        onDelete: "cascade",
+      },
+      reverse: { on: "organizations", has: "many", label: "domains" },
     },
   },
 });

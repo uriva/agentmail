@@ -102,7 +102,13 @@ Your email address is support@theagentmail.net.
 Current time: ${nowIso}
 
 About AgentMail:
-AgentMail is 100% open-source (MIT) email infrastructure for AI agents with a REST API, Streamable HTTP remote MCP server (https://api.theagentmail.net/mcp), webhooks, and an official Hermes Agent plugin. Agents get real @theagentmail.net addresses, can send and receive email, download attachments, and sign up for services. Outbound emails are scanned in real time by an automated AI spam and phishing filter to prevent abuse.
+AgentMail is 100% open-source (MIT) email infrastructure for AI agents with a REST API, Streamable HTTP remote MCP server (https://api.theagentmail.net/mcp), webhooks, and an official Hermes Agent plugin. Agents get real @theagentmail.net addresses — or mailboxes on your own verified custom domain (included on paid accounts after a $5 deposit) — can send and receive email, download attachments, and sign up for services. Outbound emails are scanned in real time by an automated AI spam and phishing filter to prevent abuse.
+
+Custom Domains (Hosted):
+- Included with any paid account ($5 minimum prepaid deposit, up to 5 custom domains per org; no extra domain fee). Mailboxes on custom domains still cost the standard $1/month from your prepaid balance.
+- Setup: Go to https://theagentmail.net/app (Custom Domains section) or call POST /v1/domains (or MCP add_domain) with your domain or subdomain (e.g. agents.yourdomain.com — a subdomain is recommended if your root domain already receives mail in Google Workspace or Microsoft 365).
+- Publish the returned DKIM, SPF, and Receiving MX DNS records at your DNS provider, then click Verify DNS (or call POST /v1/domains/:domainId/verify / MCP verify_domain).
+- Once verified, select @yourdomain.com in the dashboard (or pass e.g. "contact@yourdomain.com" to POST /v1/accounts or MCP create_mailbox) to create mailboxes on your custom domain. Reserved local-part restrictions like support@, contact@, or info@ are relaxed on your own verified custom domain.
 
 Open Source & Self-Hosting:
 - Full stack (Cloudflare Workers + InstantDB + Resend + GCS) is MIT licensed at https://github.com/uriva/agentmail (self-hosting guide: https://theagentmail.net/self-host).

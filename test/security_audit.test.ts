@@ -56,6 +56,7 @@ Deno.test("instant.perms.ts enforces default deny, blocks all client writes, and
     "messages",
     "attachments",
     "webhookSubscriptions",
+    "domains",
   ] as const;
 
   for (const name of appEntities) {
@@ -85,6 +86,10 @@ Deno.test("instant.perms.ts enforces default deny, blocks all client writes, and
   );
   assertEquals(
     (perms.attachments as { fields: Record<string, string> }).fields.storageKey,
+    "false",
+  );
+  assertEquals(
+    (perms.domains as { fields: Record<string, string> }).fields.resendDomainId,
     "false",
   );
 });
@@ -461,6 +466,8 @@ Deno.test("API key scoping: account-scoped keys blocked from org routes and org-
       ["POST", "/v1/accounts"],
       ["DELETE", `/v1/accounts/${acc1Id}`],
       ["POST", `/v1/accounts/${acc1Id}/api-keys`],
+      ["GET", "/v1/domains"],
+      ["POST", "/v1/domains"],
       ["GET", "/v1/billing/balance"],
     ] as const
   ) {

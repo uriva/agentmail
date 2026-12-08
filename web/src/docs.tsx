@@ -102,6 +102,7 @@ const Docs = () => (
         <TocLink href="#getting-started">Getting started</TocLink>
         <TocLink href="#authentication">Authentication</TocLink>
         <TocLink href="#accounts">Accounts</TocLink>
+        <TocLink href="#domains">Custom Domains</TocLink>
         <TocLink href="#messages">Messages</TocLink>
         <TocLink href="#attachments">Attachments</TocLink>
         <TocLink href="#webhooks">Webhooks</TocLink>
@@ -271,7 +272,14 @@ const Docs = () => (
         />
         <p class="text-slate-500 text-xs mt-2">
           Reserved addresses (<code>uri</code>,{" "}
-          <code>support</code>) cannot be created.
+          <code>support</code>) cannot be created on{" "}
+          <code>@theagentmail.net</code>. Once you verify a custom domain (see{" "}
+          <a href="#domains" class="text-blue-400 hover:text-blue-300">
+            Custom Domains
+          </a>
+          ), you can pass a full address like{" "}
+          <code>contact@yourdomain.com</code> and use any local-part on your
+          domain.
         </p>
       </Endpoint>
 
@@ -315,6 +323,77 @@ const Docs = () => (
           and webhooks. The address becomes available for reuse.
         </p>
       </Endpoint>
+    </Section>
+
+    {/* Custom Domains */}
+    <Section id="domains" title="Custom Domains">
+      <div class="text-slate-400 text-sm space-y-3 mb-6">
+        <p>
+          Paid organizations ({planDetails.topup.priceDisplay} minimum deposit)
+          can connect up to 5 custom domains (or subdomains such as{" "}
+          <code class="text-white">agents.yourdomain.com</code>) at no extra
+          domain fee. Mailboxes on verified custom domains cost the standard{" "}
+          {planDetails.rental.priceDisplay}/month from your prepaid balance.
+        </p>
+        <p class="text-xs text-slate-500">
+          Tip: If your root domain already receives email in Google Workspace or
+          Microsoft 365, use a subdomain like{" "}
+          <code class="text-white">agents.yourdomain.com</code> so the inbound
+          MX record does not conflict with your existing mail.
+        </p>
+      </div>
+
+      <Endpoint
+        method="POST"
+        path="/v1/domains"
+        description="Register a custom domain (org token required) and retrieve the DKIM, SPF, and Receiving MX DNS records to publish."
+      >
+        <p class="text-xs text-slate-500 mb-2">Request body</p>
+        <CodeBlock
+          lang="json"
+          code={`{
+  "name": "agents.yourdomain.com"
+}`}
+        />
+        <p class="text-xs text-slate-500 mt-4 mb-2">Response (201)</p>
+        <CodeBlock
+          lang="json"
+          code={`{
+  "data": {
+    "id": "dom_123",
+    "name": "agents.yourdomain.com",
+    "status": "not_started",
+    "verified": false,
+    "records": [
+      { "record": "DKIM", "name": "resend._domainkey", "type": "TXT", "value": "p=...", "status": "not_started" },
+      { "record": "SPF", "name": "send", "type": "MX", "value": "feedback-smtp...", "priority": 10, "status": "not_started" },
+      { "record": "SPF", "name": "send", "type": "TXT", "value": "v=spf1 include:amazonses.com ~all", "status": "not_started" },
+      { "record": "Receiving", "name": "agents.yourdomain.com", "type": "MX", "value": "inbound-smtp...", "priority": 10, "status": "not_started" }
+    ],
+    "createdAt": 1709136000000,
+    "verifiedAt": null
+  }
+}`}
+        />
+      </Endpoint>
+
+      <Endpoint
+        method="POST"
+        path="/v1/domains/:domainId/verify"
+        description="Trigger DNS verification for a custom domain and return its latest status and per-record statuses."
+      />
+
+      <Endpoint
+        method="GET"
+        path="/v1/domains"
+        description="List all custom domains registered for your organization. Use GET /v1/domains/:domainId to refresh a pending domain's status."
+      />
+
+      <Endpoint
+        method="DELETE"
+        path="/v1/domains/:domainId"
+        description="Remove a custom domain (delete any mailboxes on that domain first)."
+      />
     </Section>
 
     {/* Messages */}
@@ -821,6 +900,10 @@ const verifyWebhook = (
           calls with 403). Org keys also expose{" "}
           <code class="text-white">list_mailboxes</code>,{" "}
           <code class="text-white">create_mailbox</code>,{" "}
+          <code class="text-white">list_domains</code>,{" "}
+          <code class="text-white">add_domain</code>,{" "}
+          <code class="text-white">verify_domain</code>,{" "}
+          <code class="text-white">delete_domain</code>,{" "}
           <code class="text-white">get_balance</code>,{" "}
           <code class="text-white">create_webhook</code>, and{" "}
           <code class="text-white">delete_webhook</code>.

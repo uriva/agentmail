@@ -2,6 +2,12 @@ import { createAccount, getAccount, listAccounts } from "./accounts.ts";
 import type { ApiKeyScope } from "./apiKeys.ts";
 import { getAttachmentUrl } from "./attachments.ts";
 import { getBillingBalance } from "./billing.ts";
+import {
+  createDomain,
+  deleteDomain,
+  listDomains,
+  verifyDomain,
+} from "./domains.ts";
 import { getMessage, listMessages, sendMessage } from "./messages.ts";
 import { createWebhook, deleteWebhook, listWebhooks } from "./webhooks.ts";
 
@@ -78,6 +84,7 @@ const requiredWithAccount = (
 
 const readOnlyMcpTools = new Set([
   "list_mailboxes",
+  "list_domains",
   "get_balance",
   "get_mailbox",
   "list_messages",
@@ -112,13 +119,14 @@ const buildToolList = (
         name: "create_mailbox",
         title: "Create Mailbox",
         description:
-          "Create a new @theagentmail.net mailbox (first mailbox free 30d after phone verification; additional $1/mo from balance).",
+          "Create a new mailbox on @theagentmail.net or a verified custom domain (first mailbox free 30d after phone verification; additional $1/mo from balance).",
         inputSchema: {
           type: "object",
           properties: {
             address: {
               type: "string",
-              description: "Local-part or full address, e.g. 'deploy-bot'.",
+              description:
+                "Local-part for @theagentmail.net (e.g. 'deploy-bot') or full address on a verified custom domain (e.g. 'contact@yourdomain.com').",
             },
             displayName: {
               type: "string",
@@ -132,6 +140,89 @@ const buildToolList = (
           readOnlyHint: false,
           destructiveHint: false,
           idempotentHint: false,
+          openWorldHint: false,
+        },
+      },
+      {
+        name: "list_domains",
+        title: "List Custom Domains",
+        description:
+          "List custom domains registered for your organization along with verification status and DNS records.",
+        inputSchema: { type: "object", properties: {} },
+        annotations: {
+          title: "List Custom Domains",
+          readOnlyHint: true,
+          destructiveHint: false,
+          idempotentHint: true,
+          openWorldHint: false,
+        },
+      },
+      {
+        name: "add_domain",
+        title: "Add Custom Domain",
+        description:
+          "Register a custom domain (or subdomain like agents.yourdomain.com) for sending and receiving email and return the required DNS records. Requires a paid org ($5 deposit).",
+        inputSchema: {
+          type: "object",
+          properties: {
+            name: {
+              type: "string",
+              description: "Domain or subdomain to register, e.g. 'agents.yourdomain.com'.",
+            },
+          },
+          required: ["name"],
+        },
+        annotations: {
+          title: "Add Custom Domain",
+          readOnlyHint: false,
+          destructiveHint: false,
+          idempotentHint: false,
+          openWorldHint: true,
+        },
+      },
+      {
+        name: "verify_domain",
+        title: "Verify Custom Domain DNS",
+        description:
+          "Trigger DNS verification for a custom domain and return its latest verification status and record statuses.",
+        inputSchema: {
+          type: "object",
+          properties: {
+            domainId: {
+              type: "string",
+              description: "Domain ID returned by add_domain or list_domains.",
+            },
+          },
+          required: ["domainId"],
+        },
+        annotations: {
+          title: "Verify Custom Domain DNS",
+          readOnlyHint: false,
+          destructiveHint: false,
+          idempotentHint: true,
+          openWorldHint: true,
+        },
+      },
+      {
+        name: "delete_domain",
+        title: "Delete Custom Domain",
+        description:
+          "Delete a custom domain from your organization (requires deleting any mailboxes on that domain first).",
+        inputSchema: {
+          type: "object",
+          properties: {
+            domainId: {
+              type: "string",
+              description: "Domain ID from list_domains.",
+            },
+          },
+          required: ["domainId"],
+        },
+        annotations: {
+          title: "Delete Custom Domain",
+          readOnlyHint: false,
+          destructiveHint: true,
+          idempotentHint: true,
           openWorldHint: false,
         },
       },
@@ -387,6 +478,9 @@ const callToolHandler = (
   if (isReadOnly && !readOnlyMcpTools.has(name)) {
     const knownWriteTools = new Set([
       "create_mailbox",
+      "add_domain",
+      "verify_domain",
+      "delete_domain",
       "send_email",
       "create_webhook",
       "delete_webhook",
@@ -433,6 +527,54 @@ const callToolHandler = (
   if (name === "get_balance") {
     return isOrg
       ? getBillingBalance(jsonReq("GET"), {}, orgId)
+      : Promise.resolve(
+        Response.json(
+          { error: "Org-scoped API key required", code: "FORBIDDEN" },
+          { status: 403 },
+        ),
+      );
+  }
+  if (name === "list_domains") {
+    return isOrg
+      ? listDomains(jsonReq("GET"), {}, orgId)
+      : Promise.resolve(
+        Response.json(
+          { error: "Org-scoped API key required", code: "FORBIDDEN" },
+          { status: 403 },
+        ),
+      );
+  }
+  if (name === "add_domain") {
+    return isOrg
+      ? createDomain(jsonReq("POST", { name: args.name }), {}, orgId)
+      : Promise.resolve(
+        Response.json(
+          { error: "Org-scoped API key required", code: "FORBIDDEN" },
+          { status: 403 },
+        ),
+      );
+  }
+  if (name === "verify_domain") {
+    return isOrg
+      ? verifyDomain(
+        jsonReq("POST"),
+        { domainId: str(args.domainId) },
+        orgId,
+      )
+      : Promise.resolve(
+        Response.json(
+          { error: "Org-scoped API key required", code: "FORBIDDEN" },
+          { status: 403 },
+        ),
+      );
+  }
+  if (name === "delete_domain") {
+    return isOrg
+      ? deleteDomain(
+        jsonReq("DELETE"),
+        { domainId: str(args.domainId) },
+        orgId,
+      )
       : Promise.resolve(
         Response.json(
           { error: "Org-scoped API key required", code: "FORBIDDEN" },

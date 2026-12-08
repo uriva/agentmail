@@ -1,5 +1,5 @@
 import { db, id } from "../db.ts";
-import { getUtcDayStart, planDetails } from "../planData.ts";
+import { getUtcDayStart, isPayingOrg, planDetails } from "../planData.ts";
 import { withKeyedLock } from "../security.ts";
 import {
   defaultGmailDailySendCap,
@@ -16,6 +16,7 @@ import type {
   ApiResponse,
   CreateAccountInput,
 } from "../types.ts";
+import { ensureVerifiedOrgDomain } from "./domains.ts";
 
 const reservedKeywords = [
   "meta",
@@ -106,7 +107,13 @@ const resolveAccountAddress = (
   rawAddress: string,
   provider: AccountProvider,
 ):
-  | { readonly ok: true; readonly localPart: string; readonly address: string }
+  | {
+    readonly ok: true;
+    readonly localPart: string;
+    readonly address: string;
+    readonly domain: string;
+    readonly isCustomDomain: boolean;
+  }
   | {
     readonly ok: false;
     readonly error: string;
@@ -127,8 +134,33 @@ const resolveAccountAddress = (
     };
   }
 
+  const normalizedCoreDomain = emailDomain.toLowerCase();
+
   if (provider === resendProvider) {
-    return { ok: true, localPart, address: `${localPart}@${emailDomain}` };
+    if (!hasAt || domainPart === normalizedCoreDomain) {
+      return {
+        ok: true,
+        localPart,
+        address: `${localPart}@${normalizedCoreDomain}`,
+        domain: normalizedCoreDomain,
+        isCustomDomain: false,
+      };
+    }
+    if (!validDomainPattern.test(domainPart)) {
+      return {
+        ok: false,
+        error:
+          "Invalid custom domain format. Use a full address like contact@yourdomain.com.",
+        code: "INVALID_ADDRESS",
+      };
+    }
+    return {
+      ok: true,
+      localPart,
+      address: `${localPart}@${domainPart}`,
+      domain: domainPart,
+      isCustomDomain: true,
+    };
   }
 
   if (!hasAt || !validDomainPattern.test(domainPart)) {
@@ -140,7 +172,6 @@ const resolveAccountAddress = (
     };
   }
 
-  const normalizedCoreDomain = emailDomain.toLowerCase();
   if (
     domainPart === normalizedCoreDomain ||
     domainPart.endsWith(`.${normalizedCoreDomain}`)
@@ -162,7 +193,13 @@ const resolveAccountAddress = (
     };
   }
 
-  return { ok: true, localPart, address: `${localPart}@${domainPart}` };
+  return {
+    ok: true,
+    localPart,
+    address: `${localPart}@${domainPart}`,
+    domain: domainPart,
+    isCustomDomain: true,
+  };
 };
 
 const notifyOverseer = (
@@ -298,7 +335,7 @@ const createAccount = async (
       { status: 400 },
     );
   }
-  const { localPart, address } = addrResolution;
+  const { localPart, address, domain, isCustomDomain } = addrResolution;
 
   return withKeyedLock(`org:${orgId}`, async () => {
     const { organizations } = await db.query({
@@ -327,7 +364,30 @@ const createAccount = async (
       );
     }
 
-    if (!isAdmin && isReservedOrSuspicious(localPart, input.displayName)) {
+    if (provider === resendProvider && isCustomDomain) {
+      if (!isAdmin && !isPayingOrg(org)) {
+        return Response.json(
+          {
+            error:
+              "Custom-domain mailboxes require a paid account ($5 minimum prepaid deposit).",
+            code: "PAYMENT_REQUIRED",
+          },
+          { status: 402 },
+        );
+      }
+      const domainCheck = await ensureVerifiedOrgDomain(orgId, domain);
+      if (!domainCheck.ok) {
+        return Response.json(
+          { error: domainCheck.error, code: domainCheck.code },
+          { status: domainCheck.status },
+        );
+      }
+    }
+
+    if (
+      !isAdmin && !isCustomDomain &&
+      isReservedOrSuspicious(localPart, input.displayName)
+    ) {
       return Response.json(
         {
           error: "This address or display name is reserved or restricted",

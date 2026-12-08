@@ -93,6 +93,14 @@ const rules = {
       secret: "false",
     },
   },
+  domains: {
+    allow: {
+      ...readOnlyOrgMemberAllow,
+    },
+    fields: {
+      resendDomainId: "false",
+    },
+  },
 } satisfies InstantRules<AppSchema>;
 
 export default rules;

@@ -2,6 +2,7 @@ import type { ComponentChildren } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { useAuth, useQuery } from "./db.ts";
 import { AccountMessagesList } from "./AccountMessagesList.tsx";
+import { CustomDomainsSection } from "./CustomDomainsSection.tsx";
 import { PhoneVerification } from "./PhoneVerification.tsx";
 
 // @ts-ignore: Vite injects import.meta.env at build time
@@ -336,6 +337,9 @@ const AccountsList = ({
       $: { where: { "organization.id": orgId } },
       webhooks: {},
     },
+    domains: {
+      $: { where: { "organization.id": orgId } },
+    },
   });
 
   const [usageByAccount, setUsageByAccount] = useState<
@@ -368,6 +372,7 @@ const AccountsList = ({
   }, [orgId, userToken, usageRefreshKey]);
 
   const [newAddress, setNewAddress] = useState("");
+  const [selectedDomain, setSelectedDomain] = useState("theagentmail.net");
   const [newDisplayName, setNewDisplayName] = useState("");
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
@@ -410,9 +415,25 @@ const AccountsList = ({
     }
   };
 
+  const accounts = data?.accounts ?? [];
+  const verifiedCustomDomains = (data?.domains ?? [])
+    .filter((d: { status?: string; name?: string }) =>
+      d.status === "verified" && Boolean(d.name)
+    )
+    .map((d: { name: string }) => d.name);
+  const effectiveSelectedDomain =
+    selectedDomain === "theagentmail.net" ||
+      verifiedCustomDomains.includes(selectedDomain)
+      ? selectedDomain
+      : "theagentmail.net";
+
   const handleCreateAccount = async () => {
-    const address = newAddress.trim();
-    if (!address) return;
+    const raw = newAddress.trim();
+    if (!raw) return;
+    const address = raw.includes("@") ||
+        effectiveSelectedDomain === "theagentmail.net"
+      ? raw
+      : `${raw}@${effectiveSelectedDomain}`;
     setCreating(true);
     setCreateError(null);
     try {
@@ -453,7 +474,6 @@ const AccountsList = ({
     );
   }
 
-  const accounts = data?.accounts ?? [];
   const now = Date.now();
 
   const maxSendsToday = trialAvailable ? 20 : 200;
@@ -505,15 +525,35 @@ const AccountsList = ({
         </div>
       )}
 
-      <div class="flex gap-2 mb-2">
-        <input
-          type="text"
-          value={newAddress}
-          onInput={(e: Event) =>
-            setNewAddress((e.target as HTMLInputElement).value)}
-          placeholder="address (e.g. my-agent)"
-          class="flex-1 bg-slate-900 border border-slate-700 text-white text-sm rounded-lg px-3 py-2 placeholder-slate-500 focus:border-blue-500 focus:outline-none"
-        />
+      <div class="flex gap-2 mb-2 flex-wrap sm:flex-nowrap">
+        <div class="flex flex-1 min-w-0">
+          <input
+            type="text"
+            value={newAddress}
+            onInput={(e: Event) =>
+              setNewAddress((e.target as HTMLInputElement).value)}
+            placeholder={verifiedCustomDomains.length > 0
+              ? "local-part (e.g. contact)"
+              : "address (e.g. my-agent)"}
+            class={`flex-1 min-w-0 bg-slate-900 border border-slate-700 text-white text-sm px-3 py-2 placeholder-slate-500 focus:border-blue-500 focus:outline-none ${
+              verifiedCustomDomains.length > 0 ? "rounded-l-lg border-r-0" : "rounded-lg"
+            }`}
+          />
+          {verifiedCustomDomains.length > 0 && (
+            <select
+              value={effectiveSelectedDomain}
+              onChange={(e: Event) =>
+                setSelectedDomain((e.target as HTMLSelectElement).value)}
+              aria-label="Mailbox domain"
+              class="bg-slate-900 border border-slate-700 text-slate-200 text-sm font-mono rounded-r-lg px-2.5 py-2 focus:border-blue-500 focus:outline-none"
+            >
+              <option value="theagentmail.net">@theagentmail.net</option>
+              {verifiedCustomDomains.map((d: string) => (
+                <option key={d} value={d}>@{d}</option>
+              ))}
+            </select>
+          )}
+        </div>
         <input
           type="text"
           value={newDisplayName}
@@ -1999,6 +2039,21 @@ const Dashboard = () => {
             isAdmin={isOrgAdmin}
             trialAvailable={isTrialAvailable}
             onAccountChanged={() => setBalanceRefreshKey((k) => k + 1)}
+          />
+          <CustomDomainsSection
+            orgId={activeOrgId}
+            userToken={userToken}
+            isAdmin={isOrgAdmin}
+            onTopup={async () => {
+              try {
+                window.location.href = await requestTopupCheckoutUrl(
+                  userToken,
+                  activeOrgId,
+                );
+              } catch (e) {
+                console.error(e);
+              }
+            }}
           />
           <BillingSection
             orgId={activeOrgId}

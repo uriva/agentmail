@@ -41,6 +41,20 @@ export type CreateWebhookInput = {
   readonly secret?: string;
 };
 
+export type DomainDnsRecord = {
+  readonly record: string;
+  readonly name: string;
+  readonly type: string;
+  readonly value: string;
+  readonly ttl?: string;
+  readonly status?: string;
+  readonly priority?: number;
+};
+
+export type CreateDomainInput = {
+  readonly name: string;
+};
+
 export type InboundEmail = {
   readonly from: string;
   readonly to: readonly string[];

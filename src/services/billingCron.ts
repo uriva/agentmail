@@ -1,4 +1,5 @@
 import { db } from "../db.ts";
+import { pruneStaleUnverifiedDomains } from "../handlers/domains.ts";
 import { withKeyedLock } from "../security.ts";
 import { captureEvent } from "./posthog.ts";
 import { emailDomain, sendEmail } from "./resend.ts";
@@ -117,6 +118,9 @@ The AgentMail Team`,
       }
     });
   }
+  await pruneStaleUnverifiedDomains(now).catch((err) =>
+    console.error("[billingCron] Failed to prune stale domains:", err)
+  );
 };
 
 export { runBillingRenewalCheck };

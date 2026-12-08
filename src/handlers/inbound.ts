@@ -13,7 +13,7 @@ import { scanInboundEmail } from "../services/emailGuard.ts";
 import { notifyMessageBlocked } from "../services/blockNotifier.ts";
 import { captureEvent } from "../services/posthog.ts";
 import { notifyQuotaExceeded } from "../services/quotaNotifier.ts";
-import { emailDomain } from "../services/resend.ts";
+import { emailDomain, isDomainVerified } from "../services/resend.ts";
 import { uploadFile } from "../services/storage.ts";
 import { deliverWithRetry } from "../services/webhookDelivery.ts";
 import type { InboundAttachment, InboundEmail } from "../types.ts";
@@ -705,6 +705,48 @@ export const deliverInboundToAccount = async ({
   return { delivered: true };
 };
 
+const extractDomain = (address: string): string => {
+  const idx = address.lastIndexOf("@");
+  return idx > 0 ? address.slice(idx + 1).toLowerCase() : "";
+};
+
+const filterHostedRecipients = async (
+  candidates: readonly string[],
+): Promise<readonly string[]> => {
+  const coreDomain = emailDomain.toLowerCase();
+  const normalized = unique(candidates.map(extractAddress)).filter((addr) =>
+    addr.includes("@")
+  );
+  const customDomains = unique(
+    normalized
+      .map(extractDomain)
+      .filter((d) => Boolean(d) && d !== coreDomain),
+  );
+  const verifiedCustomDomains = new Set<string>();
+  if (customDomains.length > 0) {
+    const lookups = await Promise.allSettled(
+      customDomains.map(async (name) => {
+        const { domains } = await db.query({
+          domains: { $: { where: { name }, fields: ["name", "status"] } },
+        });
+        const match = domains[0];
+        return match && isDomainVerified(match.status) ? name : null;
+      }),
+    );
+    lookups.forEach((r) => {
+      if (r.status === "fulfilled" && r.value) {
+        verifiedCustomDomains.add(r.value);
+      }
+    });
+  }
+  return normalized
+    .filter((addr) => {
+      const domain = extractDomain(addr);
+      return domain === coreDomain || verifiedCustomDomains.has(domain);
+    })
+    .slice(0, maxRecipientsPerEvent);
+};
+
 export const handleInbound = async (
   req: Request,
   _params: Record<string, string>,
@@ -772,10 +814,7 @@ export const handleInbound = async (
       ? envelopeRecipients
       : [...email.to, ...(email.cc ?? [])];
 
-    const domainSuffix = `@${emailDomain.toLowerCase()}`;
-    const recipients = unique(candidateRecipients.map(extractAddress))
-      .filter((addr) => addr.endsWith(domainSuffix))
-      .slice(0, maxRecipientsPerEvent);
+    const recipients = await filterHostedRecipients(candidateRecipients);
 
     let matched = 0;
     for (const address of recipients) {
