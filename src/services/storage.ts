@@ -1,9 +1,25 @@
+import { isMockMode } from "../db.ts";
 import { sanitizeAttachmentFilename } from "../security.ts";
 
 type ServiceAccountKey = {
   readonly client_email: string;
   readonly private_key: string;
 };
+
+type MockAttachmentEntry = {
+  readonly data: Uint8Array;
+  readonly contentType: string;
+};
+
+const mockStorage = new Map<string, MockAttachmentEntry>();
+
+const useMockStorage = (): boolean =>
+  isMockMode() ||
+  (Deno.env.get("DENO_ENV") === "test" &&
+    !Deno.env.get("GCP_SERVICE_ACCOUNT_KEY"));
+
+const readMockAttachment = (storageKey: string): MockAttachmentEntry | null =>
+  mockStorage.get(storageKey) ?? null;
 
 const getBucketName = (): string =>
   Deno.env.get("GCP_STORAGE_BUCKET") || "agentmail-attachments";
@@ -133,6 +149,13 @@ const uploadFile = async (
   data: Uint8Array,
   contentType: string,
 ): Promise<void> => {
+  if (useMockStorage()) {
+    mockStorage.set(storageKey, {
+      data: new Uint8Array(data),
+      contentType: safeDownloadContentType(contentType) ?? contentType,
+    });
+    return;
+  }
   const bucket = getBucketName();
   const token = await getAccessToken();
   const res = await fetch(
@@ -165,6 +188,13 @@ const getSignedUrl = async (
   filename = "attachment",
   contentType?: string,
 ): Promise<string> => {
+  if (useMockStorage()) {
+    const port = Deno.env.get("PORT") ?? "8000";
+    const safeName = sanitizeAttachmentFilename(filename);
+    return `http://localhost:${port}/v1/mock/attachments/${
+      encodeURIComponent(storageKey)
+    }?filename=${encodeURIComponent(safeName)}`;
+  }
   const bucket = getBucketName();
   const sa = getServiceAccount();
   const host = "storage.googleapis.com";
@@ -255,6 +285,10 @@ const getSignedUrl = async (
 };
 
 const deleteFile = async (storageKey: string): Promise<void> => {
+  if (useMockStorage()) {
+    mockStorage.delete(storageKey);
+    return;
+  }
   const bucket = getBucketName();
   const token = await getAccessToken();
   await fetch(
@@ -268,4 +302,4 @@ const deleteFile = async (storageKey: string): Promise<void> => {
   );
 };
 
-export { deleteFile, getSignedUrl, uploadFile };
+export { deleteFile, getSignedUrl, readMockAttachment, uploadFile };

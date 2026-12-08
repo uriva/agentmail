@@ -2,12 +2,15 @@ import { useAuth } from "./db.ts";
 
 const cloneSteps = `git clone https://github.com/uriva/agentmail.git
 cd agentmail
-cp .env.example .env
+
+# Zero-dependency local mock mode (no InstantDB/Resend/GCS required)
+deno task dev:mock   # API + MCP on :8000 with seeded read-only & read-write keys
 
 # Typecheck & run all tests
 deno task check && deno task test
 
-# Run locally
+# Run locally against your own InstantDB + Resend
+cp .env.example .env
 deno task dev        # API on :8000
 deno task dev:web    # UI on :3000
 

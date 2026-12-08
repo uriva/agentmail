@@ -1,4 +1,5 @@
 import { callDecisionModel, isDecisionModelAvailable } from "@uriv/chaff";
+import { isMockMode } from "../db.ts";
 import { captureEvent } from "./posthog.ts";
 
 type ScanParams = {
@@ -117,11 +118,13 @@ const scanOutboundEmail = async (
   orgId?: string,
 ): Promise<ScanResult> => {
   if (!isDecisionModelAvailable()) {
-    return Deno.env.get("DENO_ENV") === "test" ? { allowed: true } : {
-      allowed: false,
-      reason:
-        "Temporary content safety check unavailable; please retry shortly",
-    };
+    return Deno.env.get("DENO_ENV") === "test" || isMockMode()
+      ? { allowed: true }
+      : {
+        allowed: false,
+        reason:
+          "Temporary content safety check unavailable; please retry shortly",
+      };
   }
   try {
     const answers = await callDecisionModel(
@@ -147,10 +150,12 @@ const scanOutboundEmail = async (
     return result;
   } catch (err) {
     console.error("Outbound email guard failed:", err);
-    return Deno.env.get("DENO_ENV") === "test" ? { allowed: true } : {
-      allowed: false,
-      reason: "Temporary content safety check failure; please retry shortly",
-    };
+    return Deno.env.get("DENO_ENV") === "test" || isMockMode()
+      ? { allowed: true }
+      : {
+        allowed: false,
+        reason: "Temporary content safety check failure; please retry shortly",
+      };
   }
 };
 

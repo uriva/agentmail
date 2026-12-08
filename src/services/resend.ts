@@ -1,4 +1,5 @@
 import { coerce } from "gamla";
+import { isMockMode } from "../db.ts";
 
 const resendApiKey = () => coerce(Deno.env.get("RESEND_API_KEY"));
 const baseUrl = "https://api.resend.com";
@@ -27,8 +28,18 @@ type SendEmailParams = {
 };
 
 const sendEmail = async (params: SendEmailParams): Promise<unknown> => {
-  if (Deno.env.get("DENO_ENV") === "test" && !Deno.env.get("RESEND_API_KEY")) {
-    return { id: "test-resend-id" };
+  if (
+    (Deno.env.get("DENO_ENV") === "test" || isMockMode()) &&
+    !Deno.env.get("RESEND_API_KEY")
+  ) {
+    if (isMockMode()) {
+      console.log(
+        `[mock-resend] Outbound email from=${params.from} to=${
+          params.to.join(",")
+        } subject=${JSON.stringify(params.subject)}`,
+      );
+    }
+    return { id: `mock-${crypto.randomUUID()}` };
   }
   const res = await fetch(`${baseUrl}/emails`, {
     method: "POST",

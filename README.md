@@ -110,11 +110,12 @@ wire up sending, inbox polling, and signed webhooks automatically.
 
 Configure `.env` with the required credentials:
 
-| Variable                    | Description                                                   |
-| --------------------------- | ------------------------------------------------------------- |
-| `INSTANT_APP_ID`            | InstantDB app ID (`VITE_INSTANT_APP_ID` for frontend)         |
-| `INSTANT_ADMIN_TOKEN`       | InstantDB admin token                                         |
-| `RESEND_API_KEY`            | Resend API key for sending and fetching inbound emails        |
+| Variable                    | Description                                                                   |
+| --------------------------- | ----------------------------------------------------------------------------- |
+| `INSTANT_APP_ID`            | InstantDB app ID (`VITE_INSTANT_APP_ID` for frontend)                         |
+| `INSTANT_ADMIN_TOKEN`       | InstantDB admin token                                                         |
+| `INSTANT_API_URI`           | Optional custom InstantDB server URI (`VITE_INSTANT_API_URI` for frontend)    |
+| `RESEND_API_KEY`            | Resend API key for sending and fetching inbound emails                        |
 | `INBOUND_WEBHOOK_SECRET`    | Resend inbound webhook Svix secret                            |
 | `EMAIL_DOMAIN`              | Domain for mailboxes (default: `theagentmail.net`)            |
 | `GCP_PROJECT`               | Google Cloud project ID                                       |
@@ -131,6 +132,7 @@ Configure `.env` with the required credentials:
 ## Development & Deployment
 
 ```bash
+deno task dev:mock      # Zero-dependency local mock API + MCP on :8000 (in-memory DB & attachments)
 deno task dev           # Run API server locally on :8000 with watch mode
 deno task dev:web       # Run frontend dev server
 deno task check         # Type-check server and SDK

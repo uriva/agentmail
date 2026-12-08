@@ -106,11 +106,14 @@ AgentMail is 100% open-source (MIT) email infrastructure for AI agents with a RE
 
 Open Source & Self-Hosting:
 - Full stack (Cloudflare Workers + InstantDB + Resend + GCS) is MIT licensed at https://github.com/uriva/agentmail (self-hosting guide: https://theagentmail.net/self-host).
+- Zero-dependency local mock mode: run \`deno task dev:mock\` to boot a local API + MCP server on :8000 with an in-memory DB, in-memory attachment storage, mock outbound delivery, and pre-seeded read-write and read-only keys (no InstantDB, Resend, or GCS credentials required).
 - Teams with strict data residency, custom retention, or enterprise audit requirements can self-host the entire stack on their own infrastructure.
 
 MCP & Agent Integrations:
 - Remote MCP endpoint: https://api.theagentmail.net/mcp (Streamable HTTP, zero local install).
+- Server-side read-only scope: API keys accept \`scope: "read"\` (or \`"read_write"\`, default) via \`POST /v1/accounts/:accountId/api-keys\` or the dashboard. Read-only keys enforce read-only access server-side on both REST (403 on non-GET writes) and \`/mcp\` (omitting \`send_email\` and all write tools from \`tools/list\` and rejecting them with 403 on \`tools/call\`).
 - Account-scoped API keys (am_...) restrict access to a single mailbox and intentionally exclude create_webhook and delete_webhook on /mcp to prevent prompt-injected persistent inbox forwarding (org-scoped keys am_org_... are required for MCP webhook writes).
+- Webhooks: signed with \`X-AgentMail-Signature-256\` (\`v1=<hex>\` HMAC-SHA256 of \`\${timestamp}.\${body}\`) and \`X-AgentMail-Timestamp\`; delivered with up to 3 automatic retries with exponential backoff (1s, 2s, 4s; 10s per-attempt timeout). Ordering is not guaranteed, so \`GET /v1/messages\` can be used for reconciliation.
 - Official Hermes Agent Plugin Marketplace: install with \`hermes plugins install theagentmail\` (https://hermes-agent.nousresearch.com/marketplace/theagentmail), which also gates webhook creation with a pre_tool_call user approval prompt.
 - Standard AgentSkill: \`npx skills add uriva/agentmail --skill theagentmail\`.
 

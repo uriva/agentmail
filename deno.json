@@ -5,6 +5,7 @@
   "exports": "./src/main.ts",
   "tasks": {
     "dev": "deno run --allow-net --allow-env --allow-read --watch src/main.ts",
+    "dev:mock": "AGENTMAIL_MOCK=1 deno run --allow-net --allow-env --allow-read --watch src/main.ts",
     "dev:web": "deno run -A --node-modules-dir=auto npm:vite",
     "build:web": "mkdir -p web/node_modules/vite-prerender-plugin && deno run -A --node-modules-dir=auto npm:vite build && rm -rf node_modules web/node_modules",
     "build:worker": "deno run -A scripts/buildWorker.ts",

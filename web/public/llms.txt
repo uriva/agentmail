@@ -25,6 +25,7 @@ Pass `Authorization: Bearer am_...` on every request.
    - Full org access: create/list/delete mailboxes, mint account-scoped keys, send/receive, webhooks, check balance, create Stripe checkout URLs.
 2. **Account-scoped key** (`am_...`, created via `POST /v1/accounts/:accountId/api-keys` or dashboard):
    - Scoped to one mailbox (safe to give directly to an individual AI agent).
+   - Optional `scope`: `"read_write"` (default) or `"read"` (server-side read-only: blocks `POST /v1/messages`, webhook mutations, mailbox deletion, and MCP `send_email` with `403 FORBIDDEN`).
    - Supports shortcut routes without `:accountId`: `GET /v1/account`, `POST /v1/messages`, `GET /v1/messages`, `GET /v1/messages/:messageId`, `GET /v1/messages/:messageId/attachments/:attachmentId`, `POST /v1/webhooks`, `GET /v1/webhooks`, `DELETE /v1/webhooks/:webhookId`.
 
 All success responses return `{"data": ...}`. All errors return `{"error": "...", "code": "..."}`.
@@ -53,7 +54,7 @@ MCP JSON config:
 }
 ```
 
-Tools exposed for account-scoped keys: `get_mailbox`, `list_messages`, `get_message`, `send_email`, `get_attachment_url`, `list_webhooks`. Org-scoped keys also expose `list_mailboxes`, `create_mailbox`, `get_balance`, `create_webhook`, and `delete_webhook` (webhook writes are excluded from account-scoped MCP keys to prevent prompt-injected persistent inbox forwarding).
+Tools exposed for account-scoped keys: `get_mailbox`, `list_messages`, `get_message`, `send_email`, `get_attachment_url`, `list_webhooks`. Read-only keys (`scope: "read"`) omit `send_email` and reject all write tool calls with `403 FORBIDDEN`. Org-scoped keys also expose `list_mailboxes`, `create_mailbox`, `get_balance`, `create_webhook`, and `delete_webhook` (webhook writes are excluded from account-scoped MCP keys to prevent prompt-injected persistent inbox forwarding).
 
 ## Quickstart (REST API)
 
@@ -118,6 +119,7 @@ curl -X POST https://api.theagentmail.net/v1/webhooks \
 Webhook deliveries POST JSON `{ "event": "email.received", "data": { "id", "account_id", "account_address", "from", "to", "cc", "subject", "text", "html", "messageId", "inReplyTo", "references", "attachments" }, "timestamp" }` signed with:
 - `X-AgentMail-Signature-256`: `v1=<hex>` HMAC-SHA256 of `${timestamp}.${rawBody}` using your webhook `secret`.
 - `X-AgentMail-Timestamp`: millisecond epoch timestamp (reject if older than 5 minutes).
+- Retries: up to 3 automatic retries with exponential backoff (1s, 2s, 4s; 10s per-attempt timeout). Poll `GET /v1/messages` if you need strict ordering or reconciliation.
 
 ## Zero-Dependency TypeScript Example
 

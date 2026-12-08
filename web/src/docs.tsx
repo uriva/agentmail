@@ -218,6 +218,14 @@ const Docs = () => (
               .
             </p>
             <p class="mt-2">
+              Pass <code class="text-white">{`"scope": "read"`}</code> when
+              creating a key (or select <strong>Read-only</strong> in the
+              dashboard) to enforce server-side read-only access: writes like{" "}
+              <code class="text-white">POST /v1/messages</code>, webhook
+              mutations, and MCP <code class="text-white">send_email</code> are
+              blocked with <code class="text-white">403 FORBIDDEN</code>.
+            </p>
+            <p class="mt-2">
               Account tokens can use shortcut routes that omit the account ID --
               the server infers it from the token. For example,{" "}
               <code class="text-white">POST /v1/messages</code> instead of{" "}
@@ -542,7 +550,10 @@ const Docs = () => (
         <p class="text-slate-400 text-sm mb-3">
           Verify the timestamp-bound signature in constant time using your
           webhook secret, and reject requests outside a 5-minute window to
-          prevent replay attacks:
+          prevent replay attacks. Failed deliveries are retried up to 3 times
+          with exponential backoff (1s, 2s, 4s; 10s per-attempt timeout). For
+          strict ordering or reconciliation, poll{" "}
+          <code class="text-white">GET /v1/messages</code>.
         </p>
         <CodeBlock
           lang="typescript"
@@ -710,7 +721,8 @@ const verifyWebhook = (
         <CodeBlock
           lang="json"
           code={`{
-  "name": "My agent's key"  // optional
+  "name": "My agent's key",  // optional
+  "scope": "read_write"      // optional: "read_write" (default) or "read"
 }`}
         />
         <p class="text-xs text-slate-500 mt-4 mb-2">Response (201)</p>
@@ -722,6 +734,7 @@ const verifyWebhook = (
     "key": "am_abc123...",
     "prefix": "am_abc1",
     "name": "My agent's key",
+    "scope": "read_write",
     "createdAt": 1709136000000
   }
 }`}
@@ -800,11 +813,17 @@ const verifyWebhook = (
           <code class="text-white">list_messages</code>,{" "}
           <code class="text-white">get_message</code>,{" "}
           <code class="text-white">send_email</code>,{" "}
-          <code class="text-white">get_attachment_url</code>, webhook tools), or
-          an org key to also expose{" "}
+          <code class="text-white">get_attachment_url</code>,{" "}
+          <code class="text-white">list_webhooks</code>). Use a{" "}
+          <code class="text-white">scope: "read"</code> key to enforce
+          server-side read-only MCP access (omits{" "}
+          <code class="text-white">send_email</code> and rejects write tool
+          calls with 403). Org keys also expose{" "}
           <code class="text-white">list_mailboxes</code>,{" "}
-          <code class="text-white">create_mailbox</code>, and{" "}
-          <code class="text-white">get_balance</code>.
+          <code class="text-white">create_mailbox</code>,{" "}
+          <code class="text-white">get_balance</code>,{" "}
+          <code class="text-white">create_webhook</code>, and{" "}
+          <code class="text-white">delete_webhook</code>.
         </p>
       </div>
       <p class="text-xs text-slate-500 mb-2">Claude Code (one command)</p>
