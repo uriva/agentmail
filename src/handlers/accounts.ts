@@ -375,7 +375,7 @@ const createAccount = async (
           { status: 402 },
         );
       }
-      const domainCheck = await ensureVerifiedOrgDomain(orgId, domain);
+      const domainCheck = await ensureVerifiedOrgDomain(orgId, domain, isAdmin);
       if (!domainCheck.ok) {
         return Response.json(
           { error: domainCheck.error, code: domainCheck.code },

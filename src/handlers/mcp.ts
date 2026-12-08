@@ -161,7 +161,7 @@ const buildToolList = (
         name: "add_domain",
         title: "Add Custom Domain",
         description:
-          "Register a custom domain (or subdomain like agents.yourdomain.com) for sending and receiving email and return the required DNS records. Requires a paid org ($5 deposit).",
+          "Register a custom domain (or subdomain like agents.yourdomain.com) for sending and receiving email and return the required DNS records. Costs $1/month per domain from your prepaid balance (requires a paid org).",
         inputSchema: {
           type: "object",
           properties: {

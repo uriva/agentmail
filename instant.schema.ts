@@ -78,6 +78,10 @@ const _schema = i.schema({
       records: i.json().optional(),
       createdAt: i.number().indexed(),
       verifiedAt: i.number().optional(),
+      expiresAt: i.number().optional().indexed(),
+      isFrozen: i.boolean().optional(),
+      frozenAt: i.number().optional(),
+      warningEmailSentAt: i.number().optional(),
     }),
   },
   links: {

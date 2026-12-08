@@ -6,6 +6,7 @@ import { scanOutboundEmail } from "../services/emailGuard.ts";
 import { notifyMessageBlocked } from "../services/blockNotifier.ts";
 import { captureEvent } from "../services/posthog.ts";
 import { notifyQuotaExceeded } from "../services/quotaNotifier.ts";
+import { ensureActiveCustomDomainForAddress } from "./domains.ts";
 import { gmailProvider, sendGmailEmail } from "../services/gmail.ts";
 import { sendEmail } from "../services/resend.ts";
 import { uploadFile } from "../services/storage.ts";
@@ -202,6 +203,20 @@ const sendMessage = async (
           },
           { status: 402 },
         );
+      }
+
+      if (account.provider !== gmailProvider) {
+        const domainBillingCheck = await ensureActiveCustomDomainForAddress(
+          orgId,
+          account.address,
+          now,
+        );
+        if (!domainBillingCheck.ok) {
+          return Response.json(
+            { error: domainBillingCheck.error, code: domainBillingCheck.code },
+            { status: domainBillingCheck.status },
+          );
+        }
       }
 
       const isPaying = isPayingOrg(org);

@@ -13,6 +13,7 @@ import { scanInboundEmail } from "../services/emailGuard.ts";
 import { notifyMessageBlocked } from "../services/blockNotifier.ts";
 import { captureEvent } from "../services/posthog.ts";
 import { notifyQuotaExceeded } from "../services/quotaNotifier.ts";
+import { isDomainBillingActive } from "./domains.ts";
 import { emailDomain, isDomainVerified } from "../services/resend.ts";
 import { uploadFile } from "../services/storage.ts";
 import { deliverWithRetry } from "../services/webhookDelivery.ts";
@@ -723,14 +724,23 @@ const filterHostedRecipients = async (
       .filter((d) => Boolean(d) && d !== coreDomain),
   );
   const verifiedCustomDomains = new Set<string>();
+  const now = Date.now();
   if (customDomains.length > 0) {
     const lookups = await Promise.allSettled(
       customDomains.map(async (name) => {
         const { domains } = await db.query({
-          domains: { $: { where: { name }, fields: ["name", "status"] } },
+          domains: {
+            $: {
+              where: { name },
+              fields: ["name", "status", "isFrozen", "expiresAt"],
+            },
+          },
         });
         const match = domains[0];
-        return match && isDomainVerified(match.status) ? name : null;
+        return match && isDomainVerified(match.status) &&
+            isDomainBillingActive(match, now)
+          ? name
+          : null;
       }),
     );
     lookups.forEach((r) => {

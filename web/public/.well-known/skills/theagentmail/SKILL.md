@@ -99,4 +99,5 @@ Verify deliveries using `X-AgentMail-Signature-256` (`v1=<hex>` HMAC-SHA256 of `
 
 ## Pricing & Quotas
 - **Free Trial:** 1 mailbox free for 30 days after phone verification (20 sends/day, 50 receives/day; signup/OTP emails unlock with a $5 prepaid deposit).
-- **Paid Mailbox:** $1/month per active mailbox from a $5 minimum prepaid deposit (never expires, 1,000 sends/mo & 1,000 receives/mo, full OTP delivery, up to 5 webhooks, plus up to 5 verified custom domains per org via `/v1/domains` or dashboard).
+- **Paid Mailbox:** $1/month per active mailbox from a $5 minimum prepaid deposit (never expires, 1,000 sends/mo & 1,000 receives/mo, full OTP delivery, up to 5 webhooks).
+- **Custom Domains:** $1/month per custom domain from the same prepaid balance (requires a paid account, up to 5 domains per org via `/v1/domains` or dashboard).

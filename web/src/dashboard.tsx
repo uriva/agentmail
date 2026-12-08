@@ -417,8 +417,18 @@ const AccountsList = ({
 
   const accounts = data?.accounts ?? [];
   const verifiedCustomDomains = (data?.domains ?? [])
-    .filter((d: { status?: string; name?: string }) =>
-      d.status === "verified" && Boolean(d.name)
+    .filter((
+      d: {
+        status?: string;
+        name?: string;
+        isFrozen?: boolean;
+        expiresAt?: number;
+      },
+    ) =>
+      d.status === "verified" &&
+      Boolean(d.name) &&
+      !d.isFrozen &&
+      (!d.expiresAt || d.expiresAt > Date.now())
     )
     .map((d: { name: string }) => d.name);
   const effectiveSelectedDomain =

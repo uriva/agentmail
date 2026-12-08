@@ -21,7 +21,12 @@ type DomainRow = {
   readonly records?: readonly DomainDnsRecord[];
   readonly createdAt: number;
   readonly verifiedAt?: number;
+  readonly expiresAt?: number;
+  readonly isFrozen?: boolean;
 };
+
+const formatRenewDate = (ts: number): string =>
+  new Date(ts).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 
 const apiHeaders = (userToken: string, orgId: string) => ({
   "Content-Type": "application/json",
@@ -224,7 +229,7 @@ export const CustomDomainsSection = ({
           Custom Domains ({domains.length})
         </h2>
         <span class="text-xs text-slate-400">
-          Included with paid accounts ($5 deposit) &middot; up to 5 domains
+          $1/mo per domain &middot; from prepaid balance &middot; up to 5 domains
         </span>
       </div>
 
@@ -250,17 +255,18 @@ export const CustomDomainsSection = ({
         </button>
       </div>
       <p class="text-xs text-slate-400 mb-4">
-        Add your domain, publish the DKIM, SPF, and MX DNS records below, then
-        click <strong class="text-slate-200">Verify DNS</strong>. Tip: use a
-        subdomain like <code class="text-slate-200">agents.yourdomain.com</code>{" "}
-        if your root domain already receives mail in Google Workspace or
-        Microsoft 365.
+        Each custom domain costs <strong class="text-slate-200">$1/month</strong>{" "}
+        from your prepaid balance (auto-renews every 30 days). Publish the DKIM,
+        SPF, and MX DNS records below, then click{" "}
+        <strong class="text-slate-200">Verify DNS</strong>. Tip: use a subdomain
+        like <code class="text-slate-200">agents.yourdomain.com</code> if your
+        root domain already receives mail in Google Workspace or Microsoft 365.
       </p>
 
       {addError && (
         <div class="mb-4 text-red-400 text-sm flex items-center justify-between gap-3 flex-wrap">
           <span>{addError}</span>
-          {!isAdmin && onTopup && /deposit|paid/i.test(addError) && (
+          {!isAdmin && onTopup && /deposit|paid|balance|top up/i.test(addError) && (
             <button
               type="button"
               onClick={onTopup}
@@ -283,6 +289,10 @@ export const CustomDomainsSection = ({
           <div class="space-y-3">
             {domains.map((domain) => {
               const isVerified = domain.status === "verified";
+              const isExpiredOrFrozen = Boolean(
+                domain.isFrozen ||
+                  (domain.expiresAt && domain.expiresAt <= Date.now()),
+              );
               const records = Array.isArray(domain.records) ? domain.records : [];
               const showRecords = expandedRecords[domain.id] ?? !isVerified;
               const msg = actionMessage[domain.id];
@@ -304,6 +314,19 @@ export const CustomDomainsSection = ({
                       >
                         {formatStatusLabel(domain.status)}
                       </span>
+                      {isExpiredOrFrozen
+                        ? (
+                          <span class="text-xs px-2 py-0.5 rounded border bg-red-900/40 text-red-300 border-red-700">
+                            Paused — top up to renew
+                          </span>
+                        )
+                        : domain.expiresAt
+                        ? (
+                          <span class="text-xs text-slate-400">
+                            Renews {formatRenewDate(domain.expiresAt)} ($1/mo)
+                          </span>
+                        )
+                        : null}
                     </div>
                     <div class="flex items-center gap-2">
                       <button

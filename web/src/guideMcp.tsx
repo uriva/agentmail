@@ -25,7 +25,7 @@ const toolsList = [
   ["list_mailboxes / get_balance", "Org key only", "List organization mailboxes and check prepaid balance."],
   ["create_mailbox", "Org Read & Send", "Provision new mailboxes on @theagentmail.net or a verified custom domain from your prepaid balance."],
   ["list_domains", "Org key only", "List custom domains, verification status, and required DNS records."],
-  ["add_domain / verify_domain / delete_domain", "Org Read & Send", "Register a custom domain, trigger DNS verification, or remove an unused domain (paid orgs)."],
+  ["add_domain / verify_domain / delete_domain", "Org Read & Send", "Register a custom domain ($1/mo per domain from balance), trigger DNS verification, or remove an unused domain (paid orgs)."],
 ] as const;
 
 export const GuideMcp = () => {

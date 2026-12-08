@@ -3,6 +3,7 @@ import { db, id } from "../src/db.ts";
 import { pruneStaleUnverifiedDomains } from "../src/handlers/domains.ts";
 import { handleRequest } from "../src/main.ts";
 import { hmacSha256Hex } from "../src/security.ts";
+import { runBillingRenewalCheck } from "../src/services/billingCron.ts";
 import {
   type ResendDomainResult,
   type ResendDomainTransport,
@@ -212,7 +213,33 @@ Deno.test("Custom domains: paid gating, validation, DNS verification, mailbox cr
     });
 
     let createdDomainId = "";
-    await t.step("creates custom domain and returns DKIM, SPF, and Receiving MX records", async () => {
+    await t.step("rejects paid org with $0 balance with 402 INSUFFICIENT_BALANCE", async () => {
+      await db.transact([
+        db.tx.organizations[paidOrgId]!.update({
+          balance: 0,
+          processedCheckoutSessions: ["cs_test_paid_zero"],
+        }),
+      ]);
+      const res = await handleRequest(
+        new Request("https://api.theagentmail.net/v1/domains", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${paidOrgKey}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ name: domainName }),
+        }),
+      );
+      assertEquals(res.status, 402);
+      assertEquals((await res.json()).code, "INSUFFICIENT_BALANCE");
+
+      // Restore $5 balance for subsequent steps
+      await db.transact([
+        db.tx.organizations[paidOrgId]!.update({ balance: 5 }),
+      ]);
+    });
+
+    await t.step("creates custom domain, deducts $1/mo, and returns DKIM, SPF, and Receiving MX records", async () => {
       const res = await handleRequest(
         new Request("https://api.theagentmail.net/v1/domains", {
           method: "POST",
@@ -229,8 +256,15 @@ Deno.test("Custom domains: paid gating, validation, DNS verification, mailbox cr
       assertEquals(data.name, domainName);
       assertEquals(data.status, "not_started");
       assertEquals(data.verified, false);
+      assertEquals(data.isFrozen, false);
+      assert(typeof data.expiresAt === "number" && data.expiresAt > Date.now());
       assertEquals(data.records.length, 3);
       assert(data.records.some((r: { record: string }) => r.record === "Receiving"));
+
+      const { organizations } = await db.query({
+        organizations: { $: { where: { id: paidOrgId } } },
+      });
+      assertEquals(organizations[0]?.balance, 4);
     });
 
     await t.step("blocks mailbox creation until domain is verified", async () => {
@@ -465,13 +499,165 @@ Deno.test("Custom domains: paid gating, validation, DNS verification, mailbox cr
       assertEquals(reclaimRes.status, 201);
       assert(deletedRemoteIds.includes(staleResendId));
 
-      // Backdate reclaimed domain to >7d and prune it
+      // Backdate reclaimed domain to >7d with expired billing and prune it
       const { data: reclaimed } = await reclaimRes.json();
       await db.transact([
-        db.tx.domains[reclaimed.id]!.update({ createdAt: eightDaysAgo }),
+        db.tx.domains[reclaimed.id]!.update({
+          createdAt: eightDaysAgo,
+          expiresAt: eightDaysAgo,
+        }),
       ]);
       const pruned = await pruneStaleUnverifiedDomains(Date.now());
       assert(pruned >= 1);
+    });
+
+    await t.step("billing cron auto-renews, freezes at $0, unfreezes on top-up, and releases Resend slot after 14d grace", async () => {
+      const billedDomain = `billed-${id().slice(0, 8)}.acme-mail.example`;
+      await db.transact([
+        db.tx.organizations[paidOrgId]!.update({ balance: 4 }),
+      ]);
+
+      // Create & verify custom domain ($1 deducted -> balance $3)
+      const createRes = await handleRequest(
+        new Request("https://api.theagentmail.net/v1/domains", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${paidOrgKey}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ name: billedDomain }),
+        }),
+      );
+      assertEquals(createRes.status, 201);
+      const { data: dom } = await createRes.json();
+
+      const verifyRes = await handleRequest(
+        new Request(`https://api.theagentmail.net/v1/domains/${dom.id}/verify`, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${paidOrgKey}` },
+        }),
+      );
+      assertEquals(verifyRes.status, 200);
+
+      // Create mailbox on this custom domain ($1 deducted -> balance $2)
+      const boxRes = await handleRequest(
+        new Request("https://api.theagentmail.net/v1/accounts", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${paidOrgKey}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ address: `ops@${billedDomain}` }),
+        }),
+      );
+      assertEquals(boxRes.status, 201);
+      const { data: box } = await boxRes.json();
+
+      // 1) Auto-renew when domain expires and balance >= $1 (balance $2 -> $1)
+      const baseNow = Date.now();
+      await db.transact([
+        db.tx.domains[dom.id]!.update({ expiresAt: baseNow - 1000 }),
+      ]);
+      await runBillingRenewalCheck(baseNow);
+      const { organizations: afterRenewOrgs, domains: afterRenewDoms } = await db.query({
+        organizations: { $: { where: { id: paidOrgId } } },
+        domains: { $: { where: { id: dom.id } } },
+      });
+      assertEquals(afterRenewOrgs[0]?.balance, 1);
+      assertEquals(afterRenewDoms[0]?.isFrozen, false);
+      assert((afterRenewDoms[0]?.expiresAt ?? 0) > baseNow);
+
+      // 2) Freeze when domain expires and balance is $0
+      await db.transact([
+        db.tx.organizations[paidOrgId]!.update({ balance: 0 }),
+        db.tx.domains[dom.id]!.update({ expiresAt: baseNow - 1000 }),
+      ]);
+      await runBillingRenewalCheck(baseNow);
+      const { domains: frozenDoms } = await db.query({
+        domains: { $: { where: { id: dom.id } } },
+      });
+      assertEquals(frozenDoms[0]?.isFrozen, true);
+
+      // Frozen domain blocks new mailboxes, outbound sends, and inbound delivery
+      const blockedBoxRes = await handleRequest(
+        new Request("https://api.theagentmail.net/v1/accounts", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${paidOrgKey}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ address: `new@${billedDomain}` }),
+        }),
+      );
+      assertEquals(blockedBoxRes.status, 402);
+      assertEquals((await blockedBoxRes.json()).code, "DOMAIN_EXPIRED");
+
+      const blockedSendRes = await handleRequest(
+        new Request(`https://api.theagentmail.net/v1/accounts/${box.id}/messages`, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${paidOrgKey}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            to: ["recipient@example.org"],
+            subject: "Should block",
+            text: "Paused domain test",
+          }),
+        }),
+      );
+      assertEquals(blockedSendRes.status, 402);
+      assertEquals((await blockedSendRes.json()).code, "DOMAIN_EXPIRED");
+
+      const pausedInboundBody = JSON.stringify({
+        from: "recipient@example.org",
+        to: [`ops@${billedDomain}`],
+        subject: "Inbound while paused",
+        text: "Should be paused",
+      });
+      const pausedSig = await hmacSha256Hex("test-custom-domain-secret", pausedInboundBody);
+      const pausedInboundRes = await handleRequest(
+        new Request("https://api.theagentmail.net/inbound", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-webhook-signature": pausedSig,
+          },
+          body: pausedInboundBody,
+        }),
+      );
+      assertEquals(pausedInboundRes.status, 200);
+      assertEquals((await pausedInboundRes.json()).matched, 0);
+
+      // 3) Top up within 14d grace -> unfreezes cleanly without DNS re-verification
+      await db.transact([
+        db.tx.organizations[paidOrgId]!.update({ balance: 2 }),
+      ]);
+      await runBillingRenewalCheck(baseNow + 2 * 24 * 60 * 60 * 1000);
+      const { domains: unfrozenDoms } = await db.query({
+        domains: { $: { where: { id: dom.id } } },
+      });
+      assertEquals(unfrozenDoms[0]?.isFrozen, false);
+
+      // 4) Freeze again and advance past 14-day grace -> releases Resend domain slot
+      const frozenAt = baseNow + 3 * 24 * 60 * 60 * 1000;
+      const resendDomainId = frozenDoms[0]!.resendDomainId;
+      await db.transact([
+        db.tx.organizations[paidOrgId]!.update({ balance: 0 }),
+        db.tx.domains[dom.id]!.update({
+          isFrozen: true,
+          frozenAt,
+          expiresAt: frozenAt - 1000,
+        }),
+      ]);
+      await runBillingRenewalCheck(frozenAt + 15 * 24 * 60 * 60 * 1000);
+      const { domains: afterReleaseDoms, accounts: preservedBoxes } = await db.query({
+        domains: { $: { where: { id: dom.id } } },
+        accounts: { $: { where: { id: box.id } } },
+      });
+      assertEquals(afterReleaseDoms.length, 0);
+      assertEquals(preservedBoxes.length, 1);
+      assert(deletedRemoteIds.includes(resendDomainId));
     });
   } finally {
     setResendDomainTransportForTests(null);

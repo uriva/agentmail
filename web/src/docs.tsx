@@ -331,8 +331,14 @@ const Docs = () => (
         <p>
           Paid organizations ({planDetails.topup.priceDisplay} minimum deposit)
           can connect up to 5 custom domains (or subdomains such as{" "}
-          <code class="text-white">agents.yourdomain.com</code>) at no extra
-          domain fee. Mailboxes on verified custom domains cost the standard{" "}
+          <code class="text-white">agents.yourdomain.com</code>) for{" "}
+          <strong class="text-white">
+            ${planDetails.limits.customDomainMonthlyCostDollars}/month per
+            domain
+          </strong>{" "}
+          from the same prepaid balance (auto-renews every 30 days, with a{" "}
+          {planDetails.limits.customDomainGraceDays}-day grace period if paused).
+          Mailboxes on verified custom domains cost the standard{" "}
           {planDetails.rental.priceDisplay}/month from your prepaid balance.
         </p>
         <p class="text-xs text-slate-500">

@@ -1,5 +1,5 @@
 import { db, id } from "../db.ts";
-import { isPayingOrg } from "../planData.ts";
+import { isPayingOrg, planDetails } from "../planData.ts";
 import { withKeyedLock } from "../security.ts";
 import { captureEvent } from "../services/posthog.ts";
 import {
@@ -13,6 +13,10 @@ import {
 import type { ApiResponse, CreateDomainInput, DomainDnsRecord } from "../types.ts";
 
 export const maxCustomDomainsPerOrg = 5;
+export const customDomainBillingPeriodMs = planDetails.limits.trialDays * 24 *
+  60 * 60 * 1000;
+export const customDomainGracePeriodMs = planDetails.limits.customDomainGraceDays *
+  24 * 60 * 60 * 1000;
 const unverifiedReclaimMs = 24 * 60 * 60 * 1000;
 const staleUnverifiedPruneMs = 7 * 24 * 60 * 60 * 1000;
 
@@ -55,9 +59,18 @@ type DomainRecordRow = {
   readonly records?: unknown;
   readonly createdAt: number;
   readonly verifiedAt?: number;
+  readonly expiresAt?: number;
+  readonly isFrozen?: boolean;
+  readonly frozenAt?: number;
+  readonly warningEmailSentAt?: number;
   // deno-lint-ignore no-explicit-any
   readonly organization?: any;
 };
+
+export const isDomainBillingActive = (
+  domain: Pick<DomainRecordRow, "isFrozen" | "expiresAt">,
+  now = Date.now(),
+): boolean => !domain.isFrozen && (!domain.expiresAt || domain.expiresAt > now);
 
 const normalizeDomainName = (raw: string): string =>
   raw.trim().toLowerCase().replace(/\.+$/, "");
@@ -112,6 +125,8 @@ const formatDomainResponse = (domain: DomainRecordRow) => ({
   records: (Array.isArray(domain.records) ? domain.records : []) as readonly DomainDnsRecord[],
   createdAt: domain.createdAt,
   verifiedAt: domain.verifiedAt ?? null,
+  expiresAt: domain.expiresAt ?? null,
+  isFrozen: Boolean(domain.isFrozen),
 });
 
 const extractOrgId = (domain: DomainRecordRow): string | null => {
@@ -180,11 +195,14 @@ export const createDomain = async (
     }
 
     const isAdmin = Boolean(org.admin);
+    const domainPrice = planDetails.limits.customDomainMonthlyCostDollars;
+    const currentBalance = org.balance ?? 0;
+
     if (!isAdmin && !isPayingOrg(org)) {
       return Response.json(
         {
           error:
-            "Custom domains require a paid account ($5 minimum prepaid deposit).",
+            "Custom domains require a paid account ($5 minimum prepaid deposit) and cost $1/month per domain.",
           code: "PAYMENT_REQUIRED",
         },
         { status: 402 },
@@ -200,6 +218,17 @@ export const createDomain = async (
           code: "DOMAIN_LIMIT_REACHED",
         },
         { status: 400 },
+      );
+    }
+
+    if (!isAdmin && currentBalance < domainPrice) {
+      return Response.json(
+        {
+          error:
+            `Custom domains cost $${domainPrice}/month. Please top up your balance.`,
+          code: "INSUFFICIENT_BALANCE",
+        },
+        { status: 402 },
       );
     }
 
@@ -234,20 +263,38 @@ export const createDomain = async (
     const now = Date.now();
     const domainId = id();
     const verifiedAt = isDomainVerified(resendDomain.status) ? now : undefined;
+    const expiresAt = isAdmin ? undefined : now + customDomainBillingPeriodMs;
 
-    await db.transact([
+    // deno-lint-ignore no-explicit-any
+    const txOps: any[] = [
       db.tx.domains[domainId]!.update({
         name,
         resendDomainId: resendDomain.id,
         status: resendDomain.status,
         records: resendDomain.records,
         createdAt: now,
+        isFrozen: false,
         ...(verifiedAt !== undefined ? { verifiedAt } : {}),
+        ...(expiresAt !== undefined ? { expiresAt } : {}),
       }),
       db.tx.domains[domainId]!.link({ organization: orgId }),
-    ]);
+    ];
 
-    captureEvent(orgId, "domain_created", { domainId, name });
+    if (!isAdmin) {
+      txOps.push(
+        db.tx.organizations[orgId]!.update({
+          balance: currentBalance - domainPrice,
+        }),
+      );
+    }
+
+    await db.transact(txOps);
+
+    captureEvent(orgId, "domain_created", {
+      domainId,
+      name,
+      chargedDollars: isAdmin ? 0 : domainPrice,
+    });
 
     return Response.json(
       {
@@ -259,6 +306,8 @@ export const createDomain = async (
           records: resendDomain.records,
           createdAt: now,
           verifiedAt,
+          expiresAt,
+          isFrozen: false,
         }),
       } satisfies ApiResponse<unknown>,
       { status: 201 },
@@ -396,6 +445,7 @@ export const deleteDomain = async (
 export const ensureVerifiedOrgDomain = async (
   orgId: string,
   domainName: string,
+  isAdmin = false,
 ): Promise<
   | { readonly ok: true; readonly domain: DomainRecordRow }
   | { readonly ok: false; readonly status: number; readonly error: string; readonly code: string }
@@ -427,7 +477,56 @@ export const ensureVerifiedOrgDomain = async (
       code: "DOMAIN_NOT_VERIFIED",
     };
   }
+  if (!isAdmin && !isDomainBillingActive(current)) {
+    return {
+      ok: false,
+      status: 402,
+      error:
+        `Custom domain "${domainName}" has expired and is paused. Please top up your balance ($${planDetails.limits.customDomainMonthlyCostDollars}/mo per domain).`,
+      code: "DOMAIN_EXPIRED",
+    };
+  }
   return { ok: true, domain: current };
+};
+
+export const ensureActiveCustomDomainForAddress = async (
+  orgId: string,
+  address: string,
+  now = Date.now(),
+): Promise<
+  | { readonly ok: true }
+  | { readonly ok: false; readonly status: number; readonly error: string; readonly code: string }
+> => {
+  const atIdx = address.lastIndexOf("@");
+  const domainName = atIdx > 0 ? address.slice(atIdx + 1).toLowerCase() : "";
+  if (!domainName || domainName === emailDomain.toLowerCase()) {
+    return { ok: true };
+  }
+  const { domains } = await db.query({
+    domains: {
+      $: { where: { name: domainName, "organization.id": orgId } },
+    },
+  });
+  const domain = domains[0] as DomainRecordRow | undefined;
+  if (!domain) {
+    return {
+      ok: false,
+      status: 402,
+      error:
+        `Custom domain "${domainName}" is no longer active. Re-add and verify it in your dashboard to resume sending.`,
+      code: "DOMAIN_EXPIRED",
+    };
+  }
+  if (!isDomainBillingActive(domain, now)) {
+    return {
+      ok: false,
+      status: 402,
+      error:
+        `Custom domain "${domainName}" has expired and is paused. Please top up your balance ($${planDetails.limits.customDomainMonthlyCostDollars}/mo per domain).`,
+      code: "DOMAIN_EXPIRED",
+    };
+  }
+  return { ok: true };
 };
 
 export const pruneStaleUnverifiedDomains = async (
@@ -437,6 +536,7 @@ export const pruneStaleUnverifiedDomains = async (
   const stale = (domains as DomainRecordRow[]).filter(
     (d) =>
       !isDomainVerified(d.status) &&
+      (!d.expiresAt || d.expiresAt <= now) &&
       now - (d.createdAt ?? 0) >= staleUnverifiedPruneMs,
   );
   const results = await Promise.allSettled(
