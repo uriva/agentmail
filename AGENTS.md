@@ -17,3 +17,8 @@
 - Deployed to Cloudflare Workers (`agentmail`, `wrangler.jsonc`) at
   `https://theagentmail.net` and `https://api.theagentmail.net` via
   `npx wrangler deploy`.
+- When changing MCP tools, API key scopes, webhooks, pricing, or self-hosting,
+  keep `web/src/docs.tsx`, `web/src/guideMcp.tsx`, `web/src/selfHost.tsx`,
+  `web/public/llms.txt`, `skills/theagentmail/SKILL.md`,
+  `web/public/.well-known/skills/theagentmail/SKILL.md`, `README.md`, and
+  `src/planData.ts` in sync (enforced in CI by `test/docs_sync.test.ts`).
