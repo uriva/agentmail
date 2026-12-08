@@ -5,8 +5,10 @@ import schema from "../instant.schema.ts";
 type DbInstance = ReturnType<typeof init<typeof schema>>;
 const dbCell: DbInstance[] = [];
 
+const isMockMode = (): boolean => Deno.env.get("AGENTMAIL_MOCK") === "1";
+
 const createDbInstance = (): DbInstance => {
-  if (Deno.env.get("DENO_ENV") === "test") {
+  if (Deno.env.get("DENO_ENV") === "test" || isMockMode()) {
     return createMockDb(schema) as unknown as DbInstance;
   }
   const appId = Deno.env.get("INSTANT_APP_ID");
@@ -16,7 +18,13 @@ const createDbInstance = (): DbInstance => {
       "INSTANT_APP_ID and INSTANT_ADMIN_TOKEN must be configured",
     );
   }
-  return init({ appId, adminToken, schema });
+  const apiURI = Deno.env.get("INSTANT_API_URI");
+  return init({
+    appId,
+    adminToken,
+    schema,
+    ...(apiURI ? { apiURI } : {}),
+  });
 };
 
 const getDb = (): DbInstance => dbCell[0] ?? (dbCell[0] = createDbInstance());
@@ -29,4 +37,4 @@ const db = new Proxy({} as DbInstance, {
   },
 });
 
-export { db, id };
+export { db, id, isMockMode };

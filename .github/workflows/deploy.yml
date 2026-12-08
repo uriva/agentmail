@@ -32,9 +32,11 @@ jobs:
 
       - name: Push InstantDB schema & permissions
         run: |
+          if [ -n "$INSTANT_API_URI" ]; then export INSTANT_CLI_API_URI="$INSTANT_API_URI"; fi
           npx instant-cli@latest push schema --app "$INSTANT_APP_ID" --token "$INSTANT_CLI_AUTH_TOKEN" --yes
           npx instant-cli@latest push perms --app "$INSTANT_APP_ID" --token "$INSTANT_CLI_AUTH_TOKEN" --yes
         env:
+          INSTANT_API_URI: ${{ secrets.INSTANT_API_URI }}
           INSTANT_APP_ID: ${{ secrets.INSTANT_APP_ID }}
           INSTANT_CLI_AUTH_TOKEN: ${{ secrets.INSTANT_CLI_AUTH_TOKEN }}
 
@@ -43,6 +45,7 @@ jobs:
         env:
           VITE_API_BASE_URL: ""
           VITE_INSTANT_APP_ID: ${{ secrets.VITE_INSTANT_APP_ID }}
+          VITE_INSTANT_API_URI: ${{ secrets.VITE_INSTANT_API_URI }}
           VITE_POSTHOG_KEY: ${{ secrets.VITE_POSTHOG_KEY }}
 
       - name: Deploy to Cloudflare Workers

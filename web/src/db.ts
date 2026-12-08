@@ -9,6 +9,13 @@ import schema, { type AppSchema } from "../../instant.schema.ts";
 
 // @ts-ignore: Vite injects import.meta.env at build time
 const INSTANT_APP_ID: string = import.meta.env?.VITE_INSTANT_APP_ID ?? "";
+// @ts-ignore: Vite injects import.meta.env at build time
+const INSTANT_API_URI: string = import.meta.env?.VITE_INSTANT_API_URI ?? "";
+// @ts-ignore: Vite injects import.meta.env at build time
+const INSTANT_WS_URI: string = import.meta.env?.VITE_INSTANT_WS_URI ?? "";
+
+const deriveWebsocketUri = (apiUri: string): string =>
+  `${apiUri.replace(/\/$/, "").replace(/^http/, "ws")}/runtime/session`;
 
 type ClientDb = ReturnType<typeof init<typeof schema>>;
 const dbCell: ClientDb[] = [];
@@ -19,6 +26,12 @@ const getDb = (): ClientDb =>
       appId: INSTANT_APP_ID || "00000000-0000-0000-0000-000000000000",
       schema,
       devtool: false,
+      ...(INSTANT_API_URI
+        ? {
+          apiURI: INSTANT_API_URI,
+          websocketURI: INSTANT_WS_URI || deriveWebsocketUri(INSTANT_API_URI),
+        }
+        : {}),
     }));
 
 const transientPatterns = [
