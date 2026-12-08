@@ -13,20 +13,26 @@ const rows = [
   [
     "Self-hostable",
     "Yes (Cloudflare Workers + Resend)",
-    "No",
+    "Enterprise BYO cloud only",
     "Manual DNS + SMTP/IMAP",
   ],
   [
     "Free tier",
-    "1 mailbox free for 30 days",
-    "3 free inboxes (limited)",
+    "1 mailbox free for 30 days (SMS check)",
+    "3 free inboxes + 1 custom domain (branding footer, new-recipient ramp)",
     "Free on personal Gmail",
   ],
   [
     "Paid pricing",
     "$1/mo per mailbox ($5 prepaid, never expires)",
-    "Platform plans + $2/extra inbox",
+    "Developer $20/mo (10 inboxes), Startup $200/mo (150), +$2/extra inbox",
     "$10–15/yr domain + email host",
+  ],
+  [
+    "No-SMS / Crypto billing",
+    "Skip SMS with $5 prepaid card or crypto (USDC)",
+    "Card subscription on paid tiers",
+    "Domain registrar billing",
   ],
   [
     "150 mailboxes / mo",
@@ -43,13 +49,13 @@ const rows = [
   [
     "Outbound abuse protection",
     "Real-time AI spam & phishing filter",
-    "Account-level enforcement",
+    "Account-level enforcement & recipient ramp",
     "None (domain gets burned)",
   ],
   [
-    "Agent discovery",
-    "Remote MCP (/mcp), REST API, webhooks, /llms.txt, OpenCode skill",
-    "SDK + REST API",
+    "Agent integrations",
+    "Official Hermes plugin, Remote MCP (/mcp), REST API, webhooks, /llms.txt",
+    "SDK, REST API & MCP",
     "IMAP/SMTP boilerplate",
   ],
 ] as const;
@@ -57,11 +63,11 @@ const rows = [
 const faqs = [
   {
     q: "How is theagentmail.net different from agentmail.to?",
-    a: "theagentmail.net (github.com/uriva/agentmail) is a 100% MIT open-source email infrastructure for AI agents with flat $1/mo per-mailbox prepaid pricing, zero platform fees, a real-time AI outbound spam/phishing guard, and full self-hosting on Cloudflare Workers.",
+    a: "theagentmail.net (github.com/uriva/agentmail) is an independent, 100% MIT open-source email infrastructure for AI agents. For 1–3 hosted hobby inboxes, agentmail.to's free tier is cheaper. theagentmail.net wins when you want MIT open-source self-hosting, flat $1/mo prepaid pricing across 4–500+ inboxes without a $20/mo or $200/mo subscription jump, crypto (USDC) prepaid deposits, or the official Hermes Agent Marketplace plugin.",
   },
   {
     q: "Why does the free trial require phone verification and block OTP emails?",
-    a: "Disposable burner abuse destroys shared email deliverability for everyone. Requiring phone verification for the 30-day free trial and unlocking signup/OTP emails with a $5 prepaid deposit (5 mailbox-months, never expires) keeps @theagentmail.net trusted by GitHub, Slack, Linear, and major inbox providers.",
+    a: "Disposable burner abuse destroys shared email deliverability for everyone. Requiring phone verification for the 30-day free trial (or skipping SMS with a $5 prepaid card/USDC deposit, which gives 5 mailbox-months and never expires) keeps @theagentmail.net trusted by GitHub, Slack, Linear, and major inbox providers.",
   },
   {
     q: "Can I self-host AgentMail on my own domain?",
