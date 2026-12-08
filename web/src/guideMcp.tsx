@@ -18,11 +18,12 @@ const toolsList = [
   ["get_mailbox", "Account or Org", "Inspect mailbox address, status, expiration, and quota usage."],
   ["list_messages", "Account or Org", "List recent inbound and outbound messages, newest first."],
   ["get_message", "Account or Org", "Read full plain-text/HTML body, threading headers, and attachment metadata."],
-  ["send_email", "Account or Org", "Send email with threading headers (scanned in real time for spam/phishing)."],
+  ["send_email", "Read & Send key", "Send email with threading headers (scanned in real time for spam/phishing; omitted on read-only keys)."],
   ["get_attachment_url", "Account or Org", "Generate a 1-hour signed download URL for an attachment."],
   ["list_webhooks", "Account or Org", "List active inbound email.received webhook subscriptions (read-only)."],
-  ["create_webhook / delete_webhook", "Org key only", "Manage inbound HTTPS webhooks (restricted from account-scoped keys to prevent prompt-injected inbox forwarding)."],
-  ["list_mailboxes / create_mailbox / get_balance", "Org key only", "Provision mailboxes and check prepaid balance."],
+  ["create_webhook / delete_webhook", "Org Read & Send", "Manage inbound HTTPS webhooks (restricted from account-scoped and read-only keys to prevent prompt-injected inbox forwarding)."],
+  ["list_mailboxes / get_balance", "Org key only", "List organization mailboxes and check prepaid balance."],
+  ["create_mailbox", "Org Read & Send", "Provision new mailboxes from your prepaid balance."],
 ] as const;
 
 export const GuideMcp = () => {
@@ -104,9 +105,12 @@ export const GuideMcp = () => {
         </h2>
         <p class="text-slate-400 text-sm leading-relaxed">
           Incoming emails are untrusted input. Passing an account-scoped token
-          to the remote MCP server guarantees your agent can only read and send
-          from its own single mailbox. It cannot list neighboring inboxes, read
-          billing details, or touch your personal Gmail.
+          to the remote MCP server guarantees your agent can only access its own
+          single mailbox — it cannot list neighboring inboxes, create forwarding
+          webhooks, read billing details, or touch your personal Gmail. For
+          read-only pilots, select <span class="text-white font-medium">Read-only</span>{" "}
+          (or pass <code class="text-white">{`"scope": "read"`}</code>) to also
+          remove <code class="text-white">send_email</code> server-side.
         </p>
       </div>
 

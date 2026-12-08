@@ -26,7 +26,7 @@ Optional: set `AGENTMAIL_API_URL` if you self-host [uriva/agentmail](https://git
 | `theagentmail_create_webhook` | Register an HTTPS webhook URL for inbound mail |
 | `theagentmail_delete_webhook` | Delete a webhook subscription by ID |
 
-Account-scoped keys (`am_...`) restrict access to a single mailbox automatically. If you use an org-scoped key (`am_org_...`), pass `account_id` on tool calls.
+Account-scoped keys (`am_...`) restrict access to a single mailbox automatically. Pass `"scope": "read"` (or select **Read-only** in the dashboard) for server-side read-only access (blocks `theagentmail_send_email` and webhook mutations with `403 FORBIDDEN`). If you use an org-scoped key (`am_org_...`), pass `account_id` on tool calls.
 
 ## Disclosure
 

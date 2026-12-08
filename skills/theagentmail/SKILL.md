@@ -55,8 +55,8 @@ mcp_servers:
 
 Always pass `Authorization: Bearer $AGENTMAIL_KEY`.
 
-- **Account-scoped key (`am_...`)**: Safe to hand to a single agent; restricted to that single mailbox via shortcut routes (`/v1/account`, `/v1/messages`, `/v1/webhooks`).
-- **Org-scoped key (`am_org_...`)**: Full org access to provision/list/delete mailboxes and check billing balance.
+- **Account-scoped key (`am_...`)**: Safe to hand to a single agent; restricted to that single mailbox via shortcut routes (`/v1/account`, `/v1/messages`, `/v1/webhooks`). Pass `"scope": "read"` (or choose **Read-only** in the dashboard) to enforce server-side read-only access across both REST (`403` on writes) and `/mcp` (omits `send_email`).
+- **Org-scoped key (`am_org_...`)**: Full org access to provision/list/delete mailboxes and check billing balance (also supports `"scope": "read"`).
 
 ### Send email (account-scoped key)
 ```bash
@@ -95,7 +95,7 @@ curl -X POST https://api.theagentmail.net/v1/webhooks \
   -d '{"url": "https://your-agent.example.com/inbox"}'
 ```
 
-Verify deliveries using `X-AgentMail-Signature-256` (`v1=<hex>` HMAC-SHA256 of `${X-AgentMail-Timestamp}.${rawBody}`) and reject timestamps older than 5 minutes.
+Verify deliveries using `X-AgentMail-Signature-256` (`v1=<hex>` HMAC-SHA256 of `${X-AgentMail-Timestamp}.${rawBody}`) and reject timestamps older than 5 minutes. Failed deliveries retry up to 3 times with exponential backoff (1s, 2s, 4s; 10s per-attempt timeout); poll `GET /v1/messages` if you need strict ordering or reconciliation.
 
 ## Pricing & Quotas
 - **Free Trial:** 1 mailbox free for 30 days after phone verification (20 sends/day, 50 receives/day; signup/OTP emails unlock with a $5 prepaid deposit).
