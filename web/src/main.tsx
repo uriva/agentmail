@@ -21,7 +21,7 @@ if (typeof window !== "undefined") {
   // deno-lint-ignore no-explicit-any
   const posthogKey: string = (import.meta as any).env?.VITE_POSTHOG_KEY ?? "";
   if (posthogKey) {
-    import("posthog-js").then(({ default: posthog }) => {
+    import("posthog-js").then(({ posthog }) => {
       posthog.init(posthogKey, {
         api_host: "https://us.i.posthog.com",
         capture_pageview: "history_change",

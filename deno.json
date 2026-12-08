@@ -25,7 +25,7 @@
     "@instantdb/admin": "npm:@instantdb/admin@1.0.65",
     "@instantdb/react": "npm:@instantdb/react@1.0.65",
     "@instantdb/core": "npm:@instantdb/core@1.0.65",
-    "posthog-js": "npm:posthog-js@^1.359.0",
+    "posthog-js": "npm:posthog-js@^1.458.0",
     "preact": "npm:preact@10.26.7",
     "preact/hooks": "npm:preact@10.26.7/hooks",
     "preact/jsx-runtime": "npm:preact@10.26.7/jsx-runtime",
