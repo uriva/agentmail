@@ -23,6 +23,12 @@ const rows = [
     "Free on personal Gmail",
   ],
   [
+    "Custom domains",
+    "$1/mo per domain (up to 5/org, no branding footer, same $5 balance)",
+    "1 free (with branding footer), $2/mo extra on $20+ plans",
+    "Manual DNS + SPF/DKIM/MX",
+  ],
+  [
     "Paid pricing",
     "$1/mo per mailbox ($5 prepaid, never expires)",
     "Developer $20/mo (10 inboxes), Startup $200/mo (150), +$2/extra inbox",
@@ -47,8 +53,8 @@ const rows = [
     "Deliverability firefighting",
   ],
   [
-    "Outbound abuse protection",
-    "Real-time AI spam & phishing filter",
+    "Security & read-only scope",
+    "Real-time AI spam filter + server-side read-only API/MCP keys + local mock mode",
     "Account-level enforcement & recipient ramp",
     "None (domain gets burned)",
   ],
@@ -63,7 +69,7 @@ const rows = [
 const faqs = [
   {
     q: "How is theagentmail.net different from agentmail.to?",
-    a: "theagentmail.net (github.com/uriva/agentmail) is an independent, 100% MIT open-source email infrastructure for AI agents. For 1–3 hosted hobby inboxes, agentmail.to's free tier is cheaper. theagentmail.net wins when you want MIT open-source self-hosting, flat $1/mo prepaid pricing across 4–500+ inboxes without a $20/mo or $200/mo subscription jump, crypto (USDC) prepaid deposits, or the official Hermes Agent Marketplace plugin.",
+    a: "theagentmail.net (github.com/uriva/agentmail) is an independent, 100% MIT open-source email infrastructure for AI agents. For 1–3 hosted hobby inboxes, agentmail.to's free tier is cheaper. theagentmail.net wins when you want MIT open-source self-hosting, flat $1/mo prepaid pricing for mailboxes and custom domains (no branding footer, no $20/mo or $200/mo subscription jump), server-side read-only API/MCP keys, crypto (USDC) deposits, or the official Hermes Agent Marketplace plugin.",
   },
   {
     q: "Why does the free trial require phone verification and block OTP emails?",

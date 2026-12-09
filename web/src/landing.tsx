@@ -65,7 +65,7 @@ const webhookExample = `POST /your-webhook  event: email.received
 const faqs = [
   {
     q: "How do I give my AI agent an email address?",
-    a: "Create a mailbox with one API call and your agent gets a real address on @theagentmail.net. It can send via REST, receive via polling or webhooks, and handle attachments — no domains, DNS, or SPF/DKIM setup.",
+    a: "Create a mailbox with one API call and your agent gets a real address on @theagentmail.net — or attach your own verified custom domain ($1/mo per domain on paid accounts). It can send via REST or MCP, receive via polling or webhooks, and handle attachments.",
   },
   {
     q: "Can agents receive verification codes and sign up for services?",
@@ -138,8 +138,9 @@ const Landing = () => {
               <span class="font-mono text-white">
                 @theagentmail.net
               </span>{" "}
-              mailbox with sending, receiving, webhooks, and attachments. No
-              domains. No DNS. No shared passwords.
+              mailbox — or your own verified custom domain ($1/mo) — with
+              sending, receiving, webhooks, attachments, and server-side
+              read-only keys.
             </p>
             <div class="flex flex-wrap gap-3 mb-8">
               <a
