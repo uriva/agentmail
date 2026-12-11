@@ -21,7 +21,7 @@
     "@std/encoding/base64": "jsr:@std/encoding@^1.0.10/base64",
     "@uri/instantdb-mock": "jsr:@uri/instantdb-mock@^0.1.1",
     "@uriv/chaff": "npm:@uriv/chaff@^0.4.25",
-    "gamla": "jsr:@uri/gamla",
+    "gamla": "jsr:@uri/gamla@0.0.18",
     "@instantdb/admin": "npm:@instantdb/admin@1.0.65",
     "@instantdb/react": "npm:@instantdb/react@1.0.65",
     "@instantdb/core": "npm:@instantdb/core@1.0.65",
