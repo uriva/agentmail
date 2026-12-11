@@ -8,6 +8,11 @@ const agentmailPriceId = "price_1UJ8BkHiG8UAKPQvUc3tTdJN";
 const defaultSuccessUrl =
   "https://theagentmail.net/app?checkout=success&session_id={CHECKOUT_SESSION_ID}";
 const defaultCancelUrl = "https://theagentmail.net/app?checkout=cancelled";
+const checkoutBrandingSettings:
+  Stripe.Checkout.SessionCreateParams.BrandingSettings = {
+    display_name: "AgentMail",
+    icon: { type: "url", url: "https://theagentmail.net/icon.png" },
+  };
 
 const stripeCell: { key: string; client: Stripe }[] = [];
 
@@ -91,6 +96,7 @@ const createTopupCheckoutSession = async ({
   };
 
   const session = await getStripe().checkout.sessions.create({
+    branding_settings: checkoutBrandingSettings,
     customer_email: userEmail || undefined,
     client_reference_id: orgId ?? userId,
     metadata,
