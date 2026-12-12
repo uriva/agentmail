@@ -45,6 +45,11 @@ const routeMeta: Record<string, RouteMeta> = {
     description:
       "Send, read, thread replies, and handle HMAC-signed webhooks in Python using plain requests, LangGraph tools, or FastAPI. MIT open source, $1/mo.",
   },
+  "/guides/e2e-email-testing": {
+    title: "Programmable Email API for E2E & QA Testing (OTPs, Magic Links) — AgentMail",
+    description:
+      "Test signup, OTP, magic link, and password reset emails in Playwright, pytest, or AI coding agents for $1/mo ($5 prepaid, never expires). MIT open source with read-only API/MCP keys.",
+  },
   "/self-host": {
     title: "Self-Host Open-Source Email for AI Agents — AgentMail (MIT)",
     description:

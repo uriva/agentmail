@@ -613,6 +613,13 @@ deno task dev:web    # UI on :3000`}
           </a>
           <span class="text-slate-700">|</span>
           <a
+            href="/guides/e2e-email-testing"
+            class="hover:text-white transition-colors"
+          >
+            E2E Email Testing
+          </a>
+          <span class="text-slate-700">|</span>
+          <a
             href="/blog/shared-email-domain-for-ai-agents"
             class="hover:text-white transition-colors"
           >

@@ -11,6 +11,7 @@ import { Compare } from "./compare.tsx";
 import { GuideMcp } from "./guideMcp.tsx";
 import { GuideHermesOpenclaw } from "./guideHermesOpenclaw.tsx";
 import { GuidePython } from "./guidePython.tsx";
+import { GuideE2eTesting } from "./guideE2eTesting.tsx";
 import { SelfHost } from "./selfHost.tsx";
 import { BlogSharedDomain } from "./blogSharedDomain.tsx";
 import { Header } from "./header.tsx";
@@ -76,6 +77,7 @@ const App = () => (
           <Route path="/guides/mcp" component={GuideMcp} />
           <Route path="/guides/hermes-openclaw" component={GuideHermesOpenclaw} />
           <Route path="/guides/python" component={GuidePython} />
+          <Route path="/guides/e2e-email-testing" component={GuideE2eTesting} />
           <Route path="/self-host" component={SelfHost} />
           <Route
             path="/blog/shared-email-domain-for-ai-agents"
