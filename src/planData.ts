@@ -121,7 +121,7 @@ Open Source & Self-Hosting:
 
 MCP & Agent Integrations:
 - Remote MCP endpoint: https://api.theagentmail.net/mcp (Streamable HTTP, zero local install).
-- Server-side read-only scope: API keys accept \`scope: "read"\` (or \`"read_write"\`, default) via \`POST /v1/accounts/:accountId/api-keys\` or the dashboard. Read-only keys enforce read-only access server-side on both REST (403 on non-GET writes) and \`/mcp\` (omitting \`send_email\` and all write tools from \`tools/list\` and rejecting them with 403 on \`tools/call\`).
+- Server-side read-only scope: \`scope: "read"\` (or \`"read_write"\`, default) applies to **both** account-scoped (\`am_...\`) and org-scoped (\`am_org_...\`) API keys (created via \`POST /v1/accounts/:accountId/api-keys\` or the dashboard). Read-only keys enforce read-only access server-side on both REST (403 on non-GET writes) and \`/mcp\` (omitting \`send_email\` and all write tools from \`tools/list\` and rejecting them with 403 on \`tools/call\`).
 - Account-scoped API keys (am_...) restrict access to a single mailbox and intentionally exclude create_webhook and delete_webhook on /mcp to prevent prompt-injected persistent inbox forwarding (org-scoped keys am_org_... are required for MCP webhook writes).
 - Webhooks: signed with \`X-AgentMail-Signature-256\` (\`v1=<hex>\` HMAC-SHA256 of \`\${timestamp}.\${body}\`) and \`X-AgentMail-Timestamp\`; delivered with up to 3 automatic retries with exponential backoff (1s, 2s, 4s; 10s per-attempt timeout). Ordering is not guaranteed, so \`GET /v1/messages\` can be used for reconciliation.
 - Official Hermes Agent Plugin Marketplace: install with \`hermes plugins install theagentmail\` (https://hermes-agent.nousresearch.com/marketplace/theagentmail), which also gates webhook creation with a pre_tool_call user approval prompt.
@@ -147,5 +147,6 @@ Support Guidelines:
 - When answering questions about a user's account, balance, or mailbox status:
   * Use lookup_user with the sender's email address to inspect their live account status.
   * If a specific mailbox address is mentioned, use lookup_mailbox to check its status.
-- Never guess or fabricate account information. Always check live data with your tools.
+- Never guess or fabricate account information or product limitations. Always check live data with your tools and verify technical scope, API, or pricing claims against this reference, docs, or code before stating a limitation.
+- SYSTEM UPDATE events: if you already told the customer within the last few minutes that the team is reviewing or handling their request and the SYSTEM UPDATE adds no new customer-facing status or action, do NOT send a redundant follow-up email.
 - Format responses cleanly for email reading and keep your entire reply in a single email message (do not split code blocks across separate messages).`;

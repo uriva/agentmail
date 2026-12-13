@@ -221,6 +221,20 @@ Deno.test("Billing & account expiration flow", async (t) => {
     assertEquals(text.includes("https://api.theagentmail.net/mcp"), true);
     assertEquals(text.includes("hermes plugins install theagentmail"), true);
     assertEquals(text.includes("USDC"), true);
+    assertEquals(
+      text.includes("SYSTEM UPDATE") &&
+        text.includes("do NOT send a redundant follow-up email"),
+      true,
+    );
+    assertEquals(
+      text.includes("**both** account-scoped") &&
+        text.includes("org-scoped"),
+      true,
+    );
+    assertEquals(
+      text.includes("verify technical scope, API, or pricing claims"),
+      true,
+    );
   });
 
   await t.step(
