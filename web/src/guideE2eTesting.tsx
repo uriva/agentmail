@@ -41,6 +41,42 @@ test("password reset email delivers working link", async ({ page }) => {
   await expect(page.getByText("Choose a new password")).toBeVisible();
 });`;
 
+const playwrightOtpSnippet = `import { expect, test } from "@playwright/test";
+
+const API = "https://api.theagentmail.net";
+const HEADERS = { Authorization: \`Bearer \${process.env.AGENTMAIL_KEY}\` };
+
+const waitForOtp = async (sinceMs: number) => {
+  const deadline = Date.now() + 30_000;
+  while (Date.now() < deadline) {
+    const res = await fetch(\`\${API}/v1/messages\`, { headers: HEADERS });
+    const { data } = await res.json();
+    const inbound = data.filter(
+      (m: { direction: string; timestamp: number }) =>
+        m.direction === "inbound" && m.timestamp >= sinceMs,
+    );
+    for (const m of inbound) {
+      const full = await fetch(\`\${API}/v1/messages/\${m.id}\`, {
+        headers: HEADERS,
+      });
+      const code = (await full.json()).data.bodyText.match(/\\b(\\d{6})\\b/)?.[0];
+      if (code) return code;
+    }
+    await new Promise((r) => setTimeout(r, 1500));
+  }
+  throw new Error("Timed out waiting for the OTP email");
+};
+
+test("signup email code verifies the new account", async ({ page }) => {
+  const startedAt = Date.now();
+  await page.goto("https://staging.yourapp.com/signup");
+  await page.fill('input[type="email"]', "qa-bot@theagentmail.net");
+  await page.click('button[type="submit"]');
+
+  await page.fill('input[name="code"]', await waitForOtp(startedAt));
+  await expect(page.getByText("Welcome")).toBeVisible();
+});`;
+
 const pythonSnippet = `import os, re, time, requests
 
 API = "https://api.theagentmail.net"
@@ -176,7 +212,21 @@ export const GuideE2eTesting = () => {
 
       <div class="rounded-2xl border border-slate-700 bg-slate-900/70 p-6 mb-8 space-y-4">
         <h2 class="text-lg font-semibold text-white">
-          2. Extract 6-digit OTP codes in Python / pytest
+          2. Read the 6-digit OTP code inside Playwright
+        </h2>
+        <p class="text-slate-400 text-sm">
+          TypeScript only, no vendor SDK: the same read-only key that fetches
+          the reset link also pulls the code your signup form expects, so the
+          test finishes without a human copying digits out of a mailbox:
+        </p>
+        <pre class="bg-slate-950 border border-slate-800 rounded-xl p-4 overflow-x-auto text-sm text-slate-200 font-mono">
+          <code>{playwrightOtpSnippet}</code>
+        </pre>
+      </div>
+
+      <div class="rounded-2xl border border-slate-700 bg-slate-900/70 p-6 mb-8 space-y-4">
+        <h2 class="text-lg font-semibold text-white">
+          3. Extract 6-digit OTP codes in Python / pytest
         </h2>
         <p class="text-slate-400 text-sm">
           Works with plain <code class="text-slate-200">requests</code> and no
@@ -189,7 +239,7 @@ export const GuideE2eTesting = () => {
 
       <div class="rounded-2xl border border-slate-700 bg-slate-900/70 p-6 mb-8 space-y-4">
         <h2 class="text-lg font-semibold text-white">
-          3. Let AI coding agents verify staging flows via Remote MCP
+          4. Let AI coding agents verify staging flows via Remote MCP
         </h2>
         <p class="text-slate-400 text-sm">
           Connect Claude Code, Cursor, or OpenCode directly to the test inbox
