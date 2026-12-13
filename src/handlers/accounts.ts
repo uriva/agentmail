@@ -8,6 +8,10 @@ import {
   maxGmailDailySendCap,
   resendProvider,
 } from "../services/gmail.ts";
+import {
+  addressDomain,
+  isSharedDomainAddress,
+} from "../services/emailGuard.ts";
 import { captureEvent, trackBackgroundTask } from "../services/posthog.ts";
 import { emailDomain, sendEmail } from "../services/resend.ts";
 import { deleteFile } from "../services/storage.ts";
@@ -15,6 +19,7 @@ import type {
   AccountProvider,
   ApiResponse,
   CreateAccountInput,
+  UpdateAccountsInput,
 } from "../types.ts";
 import { ensureVerifiedOrgDomain } from "./domains.ts";
 
@@ -558,6 +563,88 @@ const listAccounts = async (
   );
 };
 
+const normalizeUpdateDomains = (
+  raw: readonly string[] | undefined,
+): readonly string[] | null =>
+  Array.isArray(raw) && raw.length > 0 &&
+    raw.every((d) =>
+      typeof d === "string" &&
+      validDomainPattern.test(d.trim().toLowerCase())
+    )
+    ? raw.map((d) => d.trim().toLowerCase())
+    : null;
+
+const updateAccountsOutboundScan = async (
+  req: Request,
+  _params: Record<string, string>,
+  orgId: string,
+): Promise<Response> => {
+  const input = (await req.json()) as UpdateAccountsInput;
+  const domains = normalizeUpdateDomains(input?.domains);
+  if (!domains) {
+    return Response.json(
+      {
+        error: "domains must be a non-empty array of valid domains",
+        code: "BAD_REQUEST",
+      },
+      { status: 400 },
+    );
+  }
+  if (typeof input?.skipOutboundScan !== "boolean") {
+    return Response.json(
+      { error: "skipOutboundScan must be a boolean", code: "BAD_REQUEST" },
+      { status: 400 },
+    );
+  }
+  const skip = input.skipOutboundScan;
+
+  return withKeyedLock(`org:${orgId}`, async () => {
+    const { accounts } = await db.query({
+      accounts: { $: { where: { "organization.id": orgId } } },
+    });
+    const requested = accounts.filter((a) =>
+      domains.includes(addressDomain(a.address))
+    );
+    if (requested.length === 0) {
+      return Response.json(
+        { error: "No mailboxes on those domains", code: "NOT_FOUND" },
+        { status: 404 },
+      );
+    }
+    const targets = requested.filter((a) => !isSharedDomainAddress(a.address));
+    const skipped = requested.filter((a) => isSharedDomainAddress(a.address));
+
+    await db.transact(
+      targets.map((a) =>
+        db.tx.accounts[a.id]!.update({ skipOutboundScan: skip })
+      ),
+    );
+
+    captureEvent(orgId, "accounts_outbound_scan_updated", {
+      domains,
+      skipOutboundScan: skip,
+      updatedCount: targets.length,
+    });
+
+    return Response.json(
+      {
+        data: {
+          updated: targets.map((a) => ({
+            id: a.id,
+            address: a.address,
+            skipOutboundScan: skip,
+          })),
+          skipped: skipped.map((a) => ({
+            id: a.id,
+            address: a.address,
+            reason: `Mailboxes on ${emailDomain} always keep the content judge`,
+          })),
+        },
+      } satisfies ApiResponse<unknown>,
+    );
+  });
+};
+
 const thirtyDaysMs = 30 * 24 * 60 * 60 * 1000;
 
 const messageRecipientCount = (m: {
@@ -730,4 +817,5 @@ export {
   getAccount,
   getAccountsUsage,
   listAccounts,
+  updateAccountsOutboundScan,
 };

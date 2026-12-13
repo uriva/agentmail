@@ -219,12 +219,13 @@ const Docs = () => (
               .
             </p>
             <p class="mt-2">
-              Pass <code class="text-white">{`"scope": "read"`}</code> when
-              creating a key (or select <strong>Read-only</strong> in the
-              dashboard) to enforce server-side read-only access: writes like{" "}
+              Pass <code class="text-white">{`"scope": "read"`}</code>{" "}
+              when creating a key (or select <strong>Read-only</strong>{" "}
+              in the dashboard) to enforce server-side read-only access: writes
+              like{" "}
               <code class="text-white">POST /v1/messages</code>, webhook
-              mutations, and MCP <code class="text-white">send_email</code> are
-              blocked with <code class="text-white">403 FORBIDDEN</code>.
+              mutations, and MCP <code class="text-white">send_email</code>{" "}
+              are blocked with <code class="text-white">403 FORBIDDEN</code>.
             </p>
             <p class="mt-2">
               Account tokens can use shortcut routes that omit the account ID --
@@ -273,20 +274,23 @@ const Docs = () => (
         <p class="text-slate-500 text-xs mt-2">
           Reserved addresses (<code>uri</code>,{" "}
           <code>support</code>) cannot be created on{" "}
-          <code>@theagentmail.net</code>. Once you verify a custom domain (see{" "}
+          <code>@theagentmail.net</code>. Once you verify a custom domain (see
+          {" "}
           <a href="#domains" class="text-blue-400 hover:text-blue-300">
             Custom Domains
           </a>
           ), you can pass a full address like{" "}
-          <code>contact@yourdomain.com</code> and use any local-part on your
-          domain.
+          <code>contact@yourdomain.com</code>{" "}
+          and use any local-part on your domain.
         </p>
         <p class="text-slate-500 text-xs mt-2">
           Mailboxes on your own verified domain skip the outbound content judge
           by default, since that mail does not leave from the shared pool, and
-          accept <code>skipOutboundScan: false</code> to put them back under it.{" "}
-          <code>@theagentmail.net</code> mailboxes are always judged, and the
-          hardcoded scam-phrase list applies to every mailbox.
+          accept <code>skipOutboundScan: false</code> to put them back under it.
+          {" "}
+          <code>@theagentmail.net</code>{" "}
+          mailboxes are always judged, and the hardcoded scam-phrase list
+          applies to every mailbox.
         </p>
       </Endpoint>
 
@@ -315,6 +319,26 @@ const Docs = () => (
       </Endpoint>
 
       <Endpoint
+        method="PATCH"
+        path="/v1/accounts"
+        description="Turn the outbound content judge on or off for every mailbox on the domains you name."
+      >
+        <p class="text-xs text-slate-500 mb-2">
+          Body:{" "}
+          <code>
+            {`{ "domains": ["yourdomain.com"], "skipOutboundScan": true }`}
+          </code>
+        </p>
+        <p class="text-slate-500 text-xs mt-2">
+          Handy for mailboxes created before the opt-out existed. Mailboxes on
+          {" "}
+          <code>@theagentmail.net</code> are never changed and come back under
+          {" "}
+          <code>skipped</code>.
+        </p>
+      </Endpoint>
+
+      <Endpoint
         method="GET"
         path="/v1/accounts/:accountId"
         description="Get details for a specific account. With an account token: GET /v1/account"
@@ -336,23 +360,24 @@ const Docs = () => (
     <Section id="domains" title="Custom Domains">
       <div class="text-slate-400 text-sm space-y-3 mb-6">
         <p>
-          Paid organizations ({planDetails.topup.priceDisplay} minimum deposit)
-          can connect up to 5 custom domains (or subdomains such as{" "}
-          <code class="text-white">agents.yourdomain.com</code>) for{" "}
+          Paid organizations ({planDetails.topup.priceDisplay}{" "}
+          minimum deposit) can connect up to 5 custom domains (or subdomains
+          such as <code class="text-white">agents.yourdomain.com</code>) for
+          {" "}
           <strong class="text-white">
             ${planDetails.limits.customDomainMonthlyCostDollars}/month per
             domain
           </strong>{" "}
           from the same prepaid balance (auto-renews every 30 days, with a{" "}
-          {planDetails.limits.customDomainGraceDays}-day grace period if paused).
-          Mailboxes on verified custom domains cost the standard{" "}
+          {planDetails.limits.customDomainGraceDays}-day grace period if
+          paused). Mailboxes on verified custom domains cost the standard{" "}
           {planDetails.rental.priceDisplay}/month from your prepaid balance.
         </p>
         <p class="text-xs text-slate-500">
           Tip: If your root domain already receives email in Google Workspace or
           Microsoft 365, use a subdomain like{" "}
-          <code class="text-white">agents.yourdomain.com</code> so the inbound
-          MX record does not conflict with your existing mail.
+          <code class="text-white">agents.yourdomain.com</code>{" "}
+          so the inbound MX record does not conflict with your existing mail.
         </p>
       </div>
 
@@ -736,11 +761,11 @@ const verifyWebhook = (
           immediately blocked with a{" "}
           <code class="text-white">400 Bad Request</code> (code{" "}
           <code class="text-white">SPAM_REJECTED</code>). Mailboxes on{" "}
-          <code class="text-white">@theagentmail.net</code> share one sending
-          reputation and are always inspected; mailboxes on a domain you own are
-          not, because that mail is not an unsolicited blast from a shared pool.
-          A small hardcoded scam-phrase list rejects known scam copy for every
-          mailbox, owned domains included.
+          <code class="text-white">@theagentmail.net</code>{" "}
+          share one sending reputation and are always inspected; mailboxes on a
+          domain you own are not, because that mail is not an unsolicited blast
+          from a shared pool. A small hardcoded scam-phrase list rejects known
+          scam copy for every mailbox, owned domains included.
         </p>
       </div>
 
@@ -901,8 +926,8 @@ const verifyWebhook = (
         <p>
           Connect Claude Code, Claude Desktop, OpenCode, Cursor, Windsurf, or
           any Streamable HTTP MCP client directly to{" "}
-          <code class="text-white">https://api.theagentmail.net/mcp</code> — no
-          local bridge or npm install required.
+          <code class="text-white">https://api.theagentmail.net/mcp</code>{" "}
+          — no local bridge or npm install required.
         </p>
         <p class="text-xs text-slate-500">
           Pass an account-scoped API key to restrict the agent to a single
@@ -912,10 +937,10 @@ const verifyWebhook = (
           <code class="text-white">send_email</code>,{" "}
           <code class="text-white">get_attachment_url</code>,{" "}
           <code class="text-white">list_webhooks</code>). Use a{" "}
-          <code class="text-white">scope: "read"</code> key to enforce
-          server-side read-only MCP access (omits{" "}
-          <code class="text-white">send_email</code> and rejects write tool
-          calls with 403). Org keys also expose{" "}
+          <code class="text-white">scope: "read"</code>{" "}
+          key to enforce server-side read-only MCP access (omits{" "}
+          <code class="text-white">send_email</code>{" "}
+          and rejects write tool calls with 403). Org keys also expose{" "}
           <code class="text-white">list_mailboxes</code>,{" "}
           <code class="text-white">create_mailbox</code>,{" "}
           <code class="text-white">list_domains</code>,{" "}
@@ -955,11 +980,13 @@ const verifyWebhook = (
       <div class="text-slate-400 text-sm mb-4 space-y-2">
         <p>
           No SDK package is required. The REST API works out of the box with
-          built-in <code class="text-white">fetch</code> in TypeScript/Node/Deno/Bun
-          or <code class="text-white">requests</code> in Python.
+          built-in <code class="text-white">fetch</code>{" "}
+          in TypeScript/Node/Deno/Bun or{" "}
+          <code class="text-white">requests</code> in Python.
         </p>
         <p class="text-xs text-slate-500">
-          Prefer a typed wrapper? The MIT TypeScript client lives directly in{" "}
+          Prefer a typed wrapper? The MIT TypeScript client lives directly in
+          {" "}
           <a
             href="https://github.com/uriva/agentmail/tree/main/sdk"
             target="_blank"
