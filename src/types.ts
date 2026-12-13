@@ -16,6 +16,7 @@ export type CreateAccountInput = {
   readonly displayName?: string;
   readonly provider?: AccountProvider;
   readonly dailySendCap?: number;
+  readonly skipOutboundScan?: boolean;
 };
 
 export type SendEmailInput = {

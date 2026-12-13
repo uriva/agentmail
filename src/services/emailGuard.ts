@@ -1,6 +1,7 @@
 import { callDecisionModel, isDecisionModelAvailable } from "@uriv/chaff";
 import { isMockMode } from "../db.ts";
 import { captureEvent } from "./posthog.ts";
+import { emailDomain } from "./resend.ts";
 
 type ScanParams = {
   readonly to: readonly string[];
@@ -25,6 +26,29 @@ type ScanResult = {
 type InboundScanResult = ScanResult & {
   readonly isVerification: boolean;
 };
+
+type ScanScopeAccount = {
+  readonly address: string;
+  readonly skipOutboundScan?: boolean;
+};
+
+const sharedDomain = emailDomain.trim().toLowerCase().replace(/\.+$/, "");
+
+const addressDomain = (address: string): string => {
+  const atIdx = address.lastIndexOf("@");
+  return atIdx < 0
+    ? ""
+    : address.slice(atIdx + 1).trim().toLowerCase().replace(/\.+$/, "");
+};
+
+const isSharedDomainAddress = (address: string): boolean => {
+  const domain = addressDomain(address);
+  return domain === sharedDomain || domain.endsWith(`.${sharedDomain}`);
+};
+
+const shouldScanOutboundContent = (
+  { address, skipOutboundScan }: ScanScopeAccount,
+): boolean => skipOutboundScan !== true || isSharedDomainAddress(address);
 
 const verificationPatterns: readonly RegExp[] = [
   /\b(verification|verify|confirm|confirmation|activation|activate)\b.{0,30}\b(code|email|account|address|link)\b/i,
@@ -203,7 +227,15 @@ const scanInboundEmail = async (
 export {
   combineScanBody,
   isLikelyVerificationEmail,
+  isSharedDomainAddress,
   scanInboundEmail,
   scanOutboundEmail,
+  shouldScanOutboundContent,
 };
-export type { InboundScanParams, InboundScanResult, ScanParams, ScanResult };
+export type {
+  InboundScanParams,
+  InboundScanResult,
+  ScanParams,
+  ScanResult,
+  ScanScopeAccount,
+};

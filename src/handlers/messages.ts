@@ -2,7 +2,10 @@ import { decodeBase64 } from "@std/encoding/base64";
 import { db, id } from "../db.ts";
 import { getUtcDayStart, isPayingOrg, planDetails } from "../planData.ts";
 import { sanitizeAttachmentFilename, withKeyedLock } from "../security.ts";
-import { scanOutboundEmail } from "../services/emailGuard.ts";
+import {
+  scanOutboundEmail,
+  shouldScanOutboundContent,
+} from "../services/emailGuard.ts";
 import { notifyMessageBlocked } from "../services/blockNotifier.ts";
 import { captureEvent } from "../services/posthog.ts";
 import { notifyQuotaExceeded } from "../services/quotaNotifier.ts";
@@ -285,7 +288,9 @@ const sendMessage = async (
         allowed: false,
         reason: "Message rejected: content flagged as spam or phishing",
       }
-      : await scanOutboundEmail(input, orgId);
+      : shouldScanOutboundContent(account)
+      ? await scanOutboundEmail(input, orgId)
+      : { allowed: true };
     if (!scanResult.allowed) {
       notifyMessageBlocked({
         orgId,

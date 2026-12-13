@@ -103,6 +103,17 @@ const resolveDailySendCap = (
   return { ok: true, cap: rawCap };
 };
 
+const resolveSkipOutboundScan = (
+  raw: boolean | undefined,
+  isCustomDomain: boolean,
+): { readonly ok: true; readonly skip: boolean } | {
+  readonly ok: false;
+  readonly error: string;
+} =>
+  raw !== undefined && typeof raw !== "boolean"
+    ? { ok: false, error: "skipOutboundScan must be a boolean" }
+    : { ok: true, skip: isCustomDomain && raw !== false };
+
 const resolveAccountAddress = (
   rawAddress: string,
   provider: AccountProvider,
@@ -335,7 +346,18 @@ const createAccount = async (
       { status: 400 },
     );
   }
+  const skipResolution = resolveSkipOutboundScan(
+    input.skipOutboundScan,
+    addrResolution.isCustomDomain,
+  );
+  if (!skipResolution.ok) {
+    return Response.json(
+      { error: skipResolution.error, code: "BAD_REQUEST" },
+      { status: 400 },
+    );
+  }
   const { localPart, address, domain, isCustomDomain } = addrResolution;
+  const skipOutboundScan = skipResolution.skip && isCustomDomain;
 
   return withKeyedLock(`org:${orgId}`, async () => {
     const { organizations } = await db.query({
@@ -458,6 +480,7 @@ const createAccount = async (
         ...(capResolution.cap !== undefined
           ? { dailySendCap: capResolution.cap }
           : {}),
+        ...(skipOutboundScan ? { skipOutboundScan: true } : {}),
         createdAt: now,
         expiresAt,
         isFrozen: false,
@@ -496,6 +519,7 @@ const createAccount = async (
           ...(capResolution.cap !== undefined
             ? { dailySendCap: capResolution.cap }
             : {}),
+          ...(skipOutboundScan ? { skipOutboundScan: true } : {}),
           expiresAt,
           isFrozen: false,
           sendsThisMonth: 0,
@@ -524,6 +548,7 @@ const listAccounts = async (
         ...(typeof a.dailySendCap === "number"
           ? { dailySendCap: a.dailySendCap }
           : {}),
+        ...(a.skipOutboundScan ? { skipOutboundScan: true } : {}),
         createdAt: a.createdAt,
         expiresAt: a.expiresAt,
         isFrozen: Boolean(a.isFrozen),
@@ -644,6 +669,7 @@ const getAccount = async (
         ...(typeof account.dailySendCap === "number"
           ? { dailySendCap: account.dailySendCap }
           : {}),
+        ...(account.skipOutboundScan ? { skipOutboundScan: true } : {}),
         createdAt: account.createdAt,
         expiresAt: account.expiresAt,
         isFrozen: Boolean(account.isFrozen),
