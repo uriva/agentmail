@@ -27,7 +27,7 @@ const maxTotalAttachmentBytes = 15 * 1024 * 1024;
 const trialVerificationBlockedSubject =
   "[Verification email blocked on free trial]";
 const trialVerificationBlockedBody =
-  "Verification, OTP, and account activation emails are blocked on free trial mailboxes. Top up $5 in your dashboard (https://theagentmail.net/app) to unlock signup & verification emails.";
+  "Verification, OTP, and account activation emails are blocked on free trial mailboxes. Keep this mailbox (releasing it does not reset the free trial), add a one-time $5 prepaid balance (card or USDC, 5 mailbox-months, never expires, no subscription) at https://theagentmail.net/app, then click Resend in your app.";
 
 const buildInboundMessageRecord = ({
   email,

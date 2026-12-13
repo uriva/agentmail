@@ -760,6 +760,14 @@ Deno.test("Billing & account expiration flow", async (t) => {
         "[Verification email blocked on free trial]",
       );
       assertEquals(trialMessages[0]!.bodyText?.includes("918273"), false);
+      assertEquals(
+        trialMessages[0]!.bodyText?.includes("does not reset the free trial"),
+        true,
+      );
+      assertEquals(
+        trialMessages[0]!.bodyText?.includes("one-time $5 prepaid balance"),
+        true,
+      );
       assertEquals(trialMessages[0]!.bodyHtml, "");
       assertEquals(trialMessages[0]!.headers, {});
 

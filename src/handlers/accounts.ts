@@ -437,7 +437,8 @@ const createAccount = async (
       });
       return Response.json(
         {
-          error: "Mailboxes cost $1/month. Please top up your balance.",
+          error:
+            "Your free trial has been used and your balance is $0.00. Add a one-time $5.00 prepaid balance (card or USDC, never expires) to create mailboxes at $1/month.",
           code: "INSUFFICIENT_BALANCE",
         },
         { status: 402 },

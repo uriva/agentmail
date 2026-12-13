@@ -102,6 +102,7 @@ const BillingSection = ({
   const [isTopupLoading, setIsTopupLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [syncSuccess, setSyncSuccess] = useState(false);
+  const [checkoutCancelled, setCheckoutCancelled] = useState(false);
 
   const fetchBalance = async () => {
     if (!userToken || !orgId) return;
@@ -151,6 +152,9 @@ const BillingSection = ({
         .finally(() => {
           window.history.replaceState({}, "", window.location.pathname);
         });
+    } else if (checkoutStatus === "cancelled") {
+      setCheckoutCancelled(true);
+      window.history.replaceState({}, "", window.location.pathname);
     }
   }, [orgId, userToken]);
 
@@ -235,7 +239,7 @@ const BillingSection = ({
               {isTopupLoading ? <Spinner /> : <span>+ Add $5.00 Balance</span>}
             </button>
             <span class="text-xs text-slate-500 text-center">
-              Funds never expire
+              One-time &middot; No subscription &middot; Card or USDC
             </span>
           </div>
         )}
@@ -244,6 +248,30 @@ const BillingSection = ({
       {syncSuccess && (
         <div class="mt-4 p-3 bg-emerald-900/30 border border-emerald-700 rounded-lg text-emerald-300 text-sm">
           Payment successful! Your balance has been updated.
+        </div>
+      )}
+
+      {checkoutCancelled && (
+        <div class="mt-4 p-3 bg-slate-800/70 border border-slate-700 rounded-lg text-slate-300 text-xs flex items-center justify-between gap-3">
+          <span>
+            Checkout cancelled — no charge was made. Prepaid $5 balances are
+            one-time (no subscription, card or USDC, never expire). Questions?
+            Email{" "}
+            <a
+              href="mailto:support@theagentmail.net"
+              class="text-blue-400 hover:underline"
+            >
+              support@theagentmail.net
+            </a>
+            .
+          </span>
+          <button
+            type="button"
+            onClick={() => setCheckoutCancelled(false)}
+            class="text-slate-400 hover:text-white flex-shrink-0"
+          >
+            Dismiss
+          </button>
         </div>
       )}
 
@@ -259,9 +287,10 @@ const BillingSection = ({
             <span class="font-medium text-white">
               Unlock full inbox &amp; OTP emails:
             </span>{" "}
-            Your balance is $0.00. Add a $5.00 prepaid top-up (5 mailbox-months,
-            never expires) to unlock signup/OTP verification emails, 1,000
-            sends/mo, and prevent mailbox pausing.
+            Your balance is $0.00. Add a one-time $5.00 prepaid top-up (card or
+            USDC, 5 mailbox-months, never expires, no subscription) to unlock
+            signup/OTP verification emails, 1,000 sends/mo, and prevent mailbox
+            pausing.
           </div>
           <button
             onClick={handleTopup}
@@ -323,12 +352,14 @@ const AccountsList = ({
   orgId,
   userToken,
   isAdmin,
+  isPaid,
   trialAvailable,
   onAccountChanged,
 }: {
   orgId: string;
   userToken: string;
   isAdmin?: boolean;
+  isPaid?: boolean;
   trialAvailable?: boolean;
   onAccountChanged?: () => void;
 }) => {
@@ -803,7 +834,12 @@ const AccountsList = ({
                           </button>
                           {confirmDeleteId === account.id
                             ? (
-                              <span class="flex items-center gap-1">
+                              <span class="flex items-center gap-1.5 flex-wrap">
+                                {!isPaid && !isAdmin && (
+                                  <span class="text-[11px] text-amber-300">
+                                    Won&apos;t reset free trial
+                                  </span>
+                                )}
                                 <button
                                   onClick={() =>
                                     handleDeleteAccount(account.id)}
@@ -871,6 +907,7 @@ const AccountsList = ({
                       <AccountMessagesList
                         accountId={account.id}
                         accountAddress={account.address}
+                        isPaid={isPaid}
                         onTopup={isAdmin ? undefined : handleQuickTopup}
                         topupLoading={topupLoading}
                       />
@@ -1993,6 +2030,10 @@ const Dashboard = () => {
 
   const activeOrg = orgs.find((o: { id: string }) => o.id === activeOrgId);
   const isOrgAdmin = Boolean(activeOrg?.admin);
+  const isActiveOrgPaid = isOrgAdmin ||
+    (activeOrg?.balance ?? 0) > 0 ||
+    (Array.isArray(activeOrg?.processedCheckoutSessions) &&
+      activeOrg.processedCheckoutSessions.length > 0);
   const isTrialAvailable = !isOrgAdmin && !Boolean(activeOrg?.trialUsed);
 
   return (
@@ -2047,6 +2088,7 @@ const Dashboard = () => {
             orgId={activeOrgId}
             userToken={userToken}
             isAdmin={isOrgAdmin}
+            isPaid={isActiveOrgPaid}
             trialAvailable={isTrialAvailable}
             onAccountChanged={() => setBalanceRefreshKey((k) => k + 1)}
           />

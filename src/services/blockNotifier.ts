@@ -24,10 +24,10 @@ An incoming signup, OTP, or account activation email${
         detail ? ` from ${detail}` : ""
       } was blocked on your free trial mailbox (${accountAddress}).
 
-Free trial mailboxes exclude signup and verification emails to prevent burner abuse. To unlock them immediately, top up $5 (5 mailbox-months, never expires) in your dashboard:
+Free trial mailboxes exclude signup and verification emails to prevent burner abuse. Keep this mailbox (releasing it does not reset your free trial) and add a one-time $5 prepaid balance (card or USDC, 5 mailbox-months at $1/mo, never expires, no subscription) in your dashboard:
 https://theagentmail.net/app
 
-Once topped up, future verification emails will be delivered normally.
+Once topped up, click Resend in your app and future verification emails will be delivered immediately.
 
 Thanks,
 The AgentMail Team`,

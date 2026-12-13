@@ -2,14 +2,41 @@ import { useState } from "preact/hooks";
 import { useInfiniteQuery } from "./db.ts";
 import { buildEmailIframeSrcDoc } from "./sanitizeHtml.ts";
 
+const BlockedVerificationBanner = ({
+  onTopup,
+  topupLoading,
+}: {
+  onTopup: () => void;
+  topupLoading?: boolean;
+}) => (
+  <div class="p-3 rounded-lg bg-amber-950/40 border border-amber-500/40 text-amber-200 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+    <span>
+      <strong class="text-white">Verification / OTP email blocked:</strong>{" "}
+      Keep this mailbox (releasing it won&apos;t reset the free trial), add a
+      one-time $5.00 prepaid balance (card or USDC, never expires, no
+      subscription), then click Resend in your app.
+    </span>
+    <button
+      type="button"
+      onClick={onTopup}
+      disabled={topupLoading}
+      class="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-500 disabled:bg-slate-700 text-white text-xs font-medium rounded-lg transition-colors flex-shrink-0"
+    >
+      {topupLoading ? "Opening Stripe..." : "Unlock OTP emails ($5.00) →"}
+    </button>
+  </div>
+);
+
 export const AccountMessagesList = ({
   accountId,
   accountAddress,
+  isPaid,
   onTopup,
   topupLoading,
 }: {
   accountId: string;
   accountAddress: string;
+  isPaid?: boolean;
   onTopup?: () => void;
   topupLoading?: boolean;
 }) => {
@@ -64,6 +91,7 @@ export const AccountMessagesList = ({
   }
 
   const messages = data?.messages || [];
+  const hasBlockedMessage = messages.some((m) => m.status === "blocked");
 
   return (
     <div class="mt-2 p-4 bg-slate-900/50 border border-slate-700 rounded-lg space-y-2">
@@ -79,6 +107,12 @@ export const AccountMessagesList = ({
           </button>
         )}
       </div>
+      {!isPaid && hasBlockedMessage && onTopup && (
+        <BlockedVerificationBanner
+          onTopup={onTopup}
+          topupLoading={topupLoading}
+        />
+      )}
       {messages.length === 0
         ? <div class="text-slate-500 text-center py-4">No messages yet.</div>
         : (
@@ -189,9 +223,9 @@ export const AccountMessagesList = ({
                             <div class="p-3 rounded-lg bg-amber-950/40 border border-amber-500/30 text-amber-200 text-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                               <span>
                                 {msg.bodyText ||
-                                  "Verification, OTP, and account activation emails are blocked on free trial mailboxes. Top up $5 in your dashboard to unlock them."}
+                                  "Verification, OTP, and account activation emails are blocked on free trial mailboxes. Keep this mailbox and add a one-time $5.00 prepaid balance (card or USDC, never expires, no subscription) to unlock them."}
                               </span>
-                              {onTopup && (
+                              {!isPaid && onTopup && (
                                 <button
                                   type="button"
                                   onClick={onTopup}
