@@ -29,6 +29,7 @@ const _schema = i.schema({
       provider: i.string().optional().indexed(),
       gmailHistoryId: i.string().optional(),
       dailySendCap: i.number().optional(),
+      skipOutboundScan: i.boolean().optional(),
       createdAt: i.number().indexed(),
       expiresAt: i.number().optional().indexed(),
       isFrozen: i.boolean().optional(),

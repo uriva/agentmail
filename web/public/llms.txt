@@ -92,6 +92,8 @@ curl -X POST https://api.theagentmail.net/v1/messages \
 
 Optional fields: `cc` (`string[]`), `bcc` (`string[]`), `html` (`string`), `inReplyTo` (`string`), `references` (`string`), `attachments` (`Array<{filename, contentType, content}>` with base64 `content`).
 
+Outbound content judge: every send from an `@theagentmail.net` mailbox is inspected in real time for spam and phishing (`400 SPAM_REJECTED`). Mailboxes on a domain you own skip that judge by default (`skipOutboundScan`, set on creation, pass `false` to keep it on), because their mail is not an unsolicited blast from the shared pool. A small hardcoded scam-phrase list still rejects known scam copy for every mailbox.
+
 ### 4. Read inbox & message body (account key)
 
 ```bash

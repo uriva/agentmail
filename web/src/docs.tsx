@@ -281,6 +281,13 @@ const Docs = () => (
           <code>contact@yourdomain.com</code> and use any local-part on your
           domain.
         </p>
+        <p class="text-slate-500 text-xs mt-2">
+          Mailboxes on your own verified domain skip the outbound content judge
+          by default, since that mail does not leave from the shared pool, and
+          accept <code>skipOutboundScan: false</code> to put them back under it.{" "}
+          <code>@theagentmail.net</code> mailboxes are always judged, and the
+          hardcoded scam-phrase list applies to every mailbox.
+        </p>
       </Endpoint>
 
       <Endpoint
@@ -728,7 +735,12 @@ const verifyWebhook = (
           harvesting, deceptive impersonation, and unsolicited mass spam are
           immediately blocked with a{" "}
           <code class="text-white">400 Bad Request</code> (code{" "}
-          <code class="text-white">SPAM_REJECTED</code>).
+          <code class="text-white">SPAM_REJECTED</code>). Mailboxes on{" "}
+          <code class="text-white">@theagentmail.net</code> share one sending
+          reputation and are always inspected; mailboxes on a domain you own are
+          not, because that mail is not an unsolicited blast from a shared pool.
+          A small hardcoded scam-phrase list rejects known scam copy for every
+          mailbox, owned domains included.
         </p>
       </div>
 
