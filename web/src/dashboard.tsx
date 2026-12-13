@@ -31,6 +31,55 @@ const requestTopupCheckoutUrl = async (userToken: string, orgId: string) => {
   return json.data.checkoutUrl as string;
 };
 
+type CheckoutSyncResult = {
+  data?: {
+    success?: boolean;
+    balance?: number;
+    pending?: boolean;
+    orgId?: string;
+  };
+};
+
+const syncTopupCheckout = (
+  userToken: string,
+  orgId: string,
+  sessionId: string,
+): Promise<CheckoutSyncResult> =>
+  fetch(`${API_BASE}/v1/billing/sync`, {
+    method: "POST",
+    headers: apiHeaders(userToken, orgId),
+    body: JSON.stringify({ sessionId }),
+  })
+    .then((r) => r.json())
+    .catch(() => ({ data: { success: false } }));
+
+const syncOnboardingCheckout = (
+  userToken: string,
+  sessionId: string,
+): Promise<CheckoutSyncResult> =>
+  fetch(`${API_BASE}/v1/billing/onboarding-sync`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${userToken}`,
+    },
+    body: JSON.stringify({ sessionId }),
+  })
+    .then((r) => r.json())
+    .catch(() => ({ data: { success: false } }));
+
+// Async payment methods (USDC, Cash App, Alipay, WeChat Pay) report the session
+// as still unpaid until Stripe settles it, so keep asking for a couple of minutes.
+const confirmCheckoutSettlement = async (
+  attempt: () => Promise<CheckoutSyncResult>,
+  triesLeft: number,
+): Promise<CheckoutSyncResult> => {
+  const result = await attempt();
+  if (!result.data?.pending || triesLeft <= 1) return result;
+  await new Promise((resolve) => setTimeout(resolve, 10000));
+  return confirmCheckoutSettlement(attempt, triesLeft - 1);
+};
+
 const Spinner = ({ class: className = "w-4 h-4" }: { class?: string }) => (
   <svg
     class={`animate-spin ${className}`}
@@ -103,6 +152,7 @@ const BillingSection = ({
   const [error, setError] = useState<string | null>(null);
   const [syncSuccess, setSyncSuccess] = useState(false);
   const [checkoutCancelled, setCheckoutCancelled] = useState(false);
+  const [checkoutPending, setCheckoutPending] = useState(false);
 
   const fetchBalance = async () => {
     if (!userToken || !orgId) return;
@@ -134,24 +184,22 @@ const BillingSection = ({
     const sessionId = urlParams.get("session_id");
 
     if (checkoutStatus === "success" && sessionId && userToken && orgId) {
-      fetch(`${API_BASE}/v1/billing/sync`, {
-        method: "POST",
-        headers: apiHeaders(userToken, orgId),
-        body: JSON.stringify({ sessionId }),
-      })
-        .then((r) => r.json())
+      window.history.replaceState({}, "", window.location.pathname);
+      setCheckoutPending(true);
+      confirmCheckoutSettlement(
+        () => syncTopupCheckout(userToken, orgId, sessionId),
+        7,
+      )
         .then((res) => {
           if (res.data?.success) {
             setSyncSuccess(true);
-            setBalance(res.data.balance);
+            setBalance(res.data.balance ?? 0);
             setTimeout(() => setSyncSuccess(false), 5000);
           }
           fetchBalance();
         })
         .catch(console.error)
-        .finally(() => {
-          window.history.replaceState({}, "", window.location.pathname);
-        });
+        .finally(() => setCheckoutPending(false));
     } else if (checkoutStatus === "cancelled") {
       setCheckoutCancelled(true);
       window.history.replaceState({}, "", window.location.pathname);
@@ -248,6 +296,14 @@ const BillingSection = ({
       {syncSuccess && (
         <div class="mt-4 p-3 bg-emerald-900/30 border border-emerald-700 rounded-lg text-emerald-300 text-sm">
           Payment successful! Your balance has been updated.
+        </div>
+      )}
+
+      {checkoutPending && (
+        <div class="mt-4 p-3 bg-slate-800/70 border border-slate-700 rounded-lg text-slate-300 text-xs">
+          Confirming your payment with Stripe. Crypto (USDC), Cash App, and
+          other non-card payments can take a minute to settle — keep this tab
+          open and we will credit the balance automatically.
         </div>
       )}
 
@@ -1859,16 +1915,11 @@ const Dashboard = () => {
       if (isOnboardingReturn && sessionId) {
         setSyncingOnboarding(true);
         try {
-          const syncRes = await fetch(`${API_BASE}/v1/billing/onboarding-sync`, {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              Authorization: `Bearer ${userToken}`,
-            },
-            body: JSON.stringify({ sessionId }),
-          });
-          const syncData = await syncRes.json();
-          if (syncRes.ok && syncData.data?.success) {
+          const syncData = await confirmCheckoutSettlement(
+            () => syncOnboardingCheckout(userToken, sessionId),
+            7,
+          );
+          if (syncData.data?.success) {
             setHasPaidOrgStatus(true);
             if (syncData.data.orgId) setSelectedOrgId(syncData.data.orgId);
           }

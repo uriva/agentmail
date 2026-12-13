@@ -170,6 +170,7 @@ const applyCheckoutSession = async (
   expectedUserId?: string,
 ): Promise<{
   success: boolean;
+  pending?: boolean;
   orgId?: string;
   newBalance?: number;
   alreadyApplied?: boolean;
@@ -180,13 +181,22 @@ const applyCheckoutSession = async (
     checkoutType === "balance_topup" ||
     checkoutType === "onboarding_topup";
   if (
-    session.payment_status !== "paid" ||
     session.mode !== "payment" ||
-    (session.status && session.status !== "complete") ||
     (session.currency && session.currency.toLowerCase() !== "usd") ||
     session.metadata?.product !== "agentmail" ||
     !isSupportedType
   ) {
+    return { success: false };
+  }
+
+  // Async methods (crypto/USDC, Cash App, Alipay, WeChat Pay) close the session
+  // as `complete` while `payment_status` is still `unpaid`, so report those as
+  // pending rather than as a failure.
+  if (session.payment_status !== "paid") {
+    return { success: false, pending: session.status === "complete" };
+  }
+
+  if (session.status && session.status !== "complete") {
     return { success: false };
   }
 
