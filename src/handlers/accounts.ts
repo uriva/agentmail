@@ -614,11 +614,13 @@ const updateAccountsOutboundScan = async (
     const targets = requested.filter((a) => !isSharedDomainAddress(a.address));
     const skipped = requested.filter((a) => isSharedDomainAddress(a.address));
 
-    await db.transact(
-      targets.map((a) =>
-        db.tx.accounts[a.id]!.update({ skipOutboundScan: skip })
-      ),
-    );
+    if (targets.length > 0) {
+      await db.transact(
+        targets.map((a) =>
+          db.tx.accounts[a.id]!.update({ skipOutboundScan: skip })
+        ),
+      );
+    }
 
     captureEvent(orgId, "accounts_outbound_scan_updated", {
       domains,
