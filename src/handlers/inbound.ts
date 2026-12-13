@@ -14,7 +14,7 @@ import { notifyMessageBlocked } from "../services/blockNotifier.ts";
 import { captureEvent } from "../services/posthog.ts";
 import { notifyQuotaExceeded } from "../services/quotaNotifier.ts";
 import { isDomainBillingActive } from "./domains.ts";
-import { emailDomain, isDomainVerified } from "../services/resend.ts";
+import { emailDomain, isDomainVerified, sendEmail } from "../services/resend.ts";
 import { uploadFile } from "../services/storage.ts";
 import { deliverWithRetry } from "../services/webhookDelivery.ts";
 import type { InboundAttachment, InboundEmail } from "../types.ts";
@@ -74,6 +74,87 @@ const extractAddress = (raw: string): string => {
   const addr = raw.includes("<") ? raw.match(/<(.+)>/)?.[1] ?? raw : raw;
   return addr.toLowerCase().trim();
 };
+
+const escapeHtml = (value: string): string =>
+  value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+
+export const resolveForwardTarget = (
+  accountAddress: string,
+  rawMap: string | undefined,
+): string | null => {
+  if (!rawMap) return null;
+  try {
+    const parsed = JSON.parse(rawMap);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return null;
+    }
+    const targetKey = accountAddress.toLowerCase().trim();
+    const match = Object.entries(parsed).find(
+      ([key, value]) =>
+        key.toLowerCase().trim() === targetKey &&
+        typeof value === "string" &&
+        value.includes("@"),
+    );
+    return match ? String(match[1]).toLowerCase().trim() : null;
+  } catch {
+    return null;
+  }
+};
+
+export const forwardInboundWith =
+  (sender: typeof sendEmail) =>
+  ({
+    accountAddress,
+    email,
+    target,
+  }: {
+    accountAddress: string;
+    email: InboundEmail;
+    target: string;
+  }): Promise<boolean> => {
+    const senderAddr = extractAddress(email.from);
+    const normalizedTarget = target.toLowerCase().trim();
+    const normalizedAccount = accountAddress.toLowerCase().trim();
+    const notifierAddr = `notifications@${emailDomain.toLowerCase()}`;
+    if (
+      !normalizedTarget ||
+      senderAddr === normalizedTarget ||
+      senderAddr === normalizedAccount ||
+      senderAddr === notifierAddr
+    ) {
+      return Promise.resolve(false);
+    }
+    const recipientsLine = email.to.join(", ");
+    const rawText = typeof email.text === "string" ? email.text : "";
+    const rawHtml = typeof email.html === "string" ? email.html : "";
+    const text = `From: ${email.from}\nTo: ${recipientsLine}\n\n${rawText}`;
+    const html = rawHtml
+      ? `<div style="font-family:sans-serif;font-size:12px;color:#555;border-bottom:1px solid #ddd;padding-bottom:8px;margin-bottom:12px"><strong>From:</strong> ${
+        escapeHtml(email.from)
+      }<br/><strong>To:</strong> ${
+        escapeHtml(recipientsLine)
+      }</div>${rawHtml}`
+      : undefined;
+    return sender({
+      from: `"${normalizedAccount} via AgentMail" <${notifierAddr}>`,
+      to: [normalizedTarget],
+      replyTo: email.from,
+      subject: email.subject || "(no subject)",
+      text,
+      ...(html ? { html } : {}),
+    })
+      .then(() => true)
+      .catch((err) => {
+        console.error("[inbound] Forward error:", err);
+        return false;
+      });
+  };
+
+const forwardInboundEmail = forwardInboundWith(sendEmail);
 
 const verifySvixSignature = async (
   req: Request,
@@ -667,9 +748,22 @@ export const deliverInboundToAccount = async ({
 
   if (isSpam) return { delivered: true };
 
+  const forwardTarget = resolveForwardTarget(
+    account.address,
+    Deno.env.get("INBOUND_FORWARD_MAP"),
+  );
   const activeWebhooks = (account.webhooks ?? []).filter((w) => w.active);
-  await Promise.all(
-    activeWebhooks.map((webhook) =>
+  await Promise.all([
+    ...(forwardTarget
+      ? [
+        forwardInboundEmail({
+          accountAddress: account.address,
+          email,
+          target: forwardTarget,
+        }),
+      ]
+      : []),
+    ...activeWebhooks.map((webhook) =>
       deliverWithRetry(
         webhook.url,
         webhook.secret,
@@ -701,7 +795,7 @@ export const deliverInboundToAccount = async ({
         orgId,
       )
     ),
-  );
+  ]);
 
   return { delivered: true };
 };

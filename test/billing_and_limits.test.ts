@@ -9,7 +9,11 @@ import {
   handleLookupUser,
   handleSupportPrompt,
 } from "../src/handlers/supportBot.ts";
-import { handleInbound } from "../src/handlers/inbound.ts";
+import {
+  forwardInboundWith,
+  handleInbound,
+  resolveForwardTarget,
+} from "../src/handlers/inbound.ts";
 import { notifyQuotaExceeded } from "../src/services/quotaNotifier.ts";
 import { notifyMessageBlocked } from "../src/services/blockNotifier.ts";
 import { handleStripeWebhook } from "../src/handlers/billing.ts";
@@ -935,6 +939,86 @@ Deno.test("Billing & account expiration flow", async (t) => {
       } finally {
         stripeClient.checkout.sessions.retrieve = originalRetrieve;
       }
+    },
+  );
+
+  await t.step(
+    "INBOUND_FORWARD_MAP forwards inbound mail with Reply-To and blocks forwarding loops",
+    async () => {
+      const rawMap = JSON.stringify({
+        "URI@theagentmail.net": "Founder@Example.com",
+      });
+      assertEquals(
+        resolveForwardTarget("uri@theagentmail.net", rawMap),
+        "founder@example.com",
+      );
+      assertEquals(resolveForwardTarget("other@theagentmail.net", rawMap), null);
+      assertEquals(resolveForwardTarget("uri@theagentmail.net", "{bad-json"), null);
+
+      const sent: Array<{
+        from: string;
+        to: readonly string[];
+        replyTo?: string | readonly string[];
+        subject: string;
+        text?: string;
+        html?: string;
+      }> = [];
+      const forward = forwardInboundWith((params) => {
+        sent.push(params);
+        return Promise.resolve({ id: "mock-fwd" });
+      });
+
+      const ok = await forward({
+        accountAddress: "uri@theagentmail.net",
+        target: "founder@example.com",
+        email: {
+          from: "Ronnie <ronnie@example.org>",
+          to: ["uri@theagentmail.net"],
+          subject: "Re: Custom domains",
+          text: "Works great!",
+          html: "<p>Works great!</p>",
+        },
+      });
+      assertEquals(ok, true);
+      assertEquals(sent.length, 1);
+      assertEquals(sent[0]!.to, ["founder@example.com"]);
+      assertEquals(sent[0]!.replyTo, "Ronnie <ronnie@example.org>");
+      assertEquals(
+        sent[0]!.from,
+        '"uri@theagentmail.net via AgentMail" <notifications@theagentmail.net>',
+      );
+      assertEquals(sent[0]!.subject, "Re: Custom domains");
+      assertEquals(sent[0]!.text?.includes("Works great!"), true);
+      assertEquals(sent[0]!.html?.includes("&lt;ronnie@example.org&gt;"), true);
+
+      // Loop guards block self-originating messages
+      assertEquals(
+        await forward({
+          accountAddress: "uri@theagentmail.net",
+          target: "founder@example.com",
+          email: {
+            from: "founder@example.com",
+            to: ["uri@theagentmail.net"],
+            subject: "Loop test",
+            text: "Should not forward",
+          },
+        }),
+        false,
+      );
+      assertEquals(
+        await forward({
+          accountAddress: "uri@theagentmail.net",
+          target: "founder@example.com",
+          email: {
+            from: "notifications@theagentmail.net",
+            to: ["uri@theagentmail.net"],
+            subject: "Notifier loop",
+            text: "Should not forward",
+          },
+        }),
+        false,
+      );
+      assertEquals(sent.length, 1);
     },
   );
 
