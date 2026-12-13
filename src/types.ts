@@ -19,6 +19,11 @@ export type CreateAccountInput = {
   readonly skipOutboundScan?: boolean;
 };
 
+export type UpdateAccountsInput = {
+  readonly domains: readonly string[];
+  readonly skipOutboundScan: boolean;
+};
+
 export type SendEmailInput = {
   readonly to: readonly string[];
   readonly cc?: readonly string[];

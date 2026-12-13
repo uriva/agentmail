@@ -225,6 +225,7 @@ const scanInboundEmail = async (
 };
 
 export {
+  addressDomain,
   combineScanBody,
   isLikelyVerificationEmail,
   isSharedDomainAddress,

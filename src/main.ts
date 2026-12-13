@@ -6,6 +6,7 @@ import {
   getAccount,
   getAccountsUsage,
   listAccounts,
+  updateAccountsOutboundScan,
 } from "./handlers/accounts.ts";
 import {
   type ApiKeyScope,
@@ -174,6 +175,12 @@ const routes: readonly Route[] = [
   route("POST", "/v1/accounts", createAccount, "orgApiKeyOrUserToken"),
   route("GET", "/v1/accounts", listAccounts, "orgApiKeyOrUserToken"),
   route(
+    "PATCH",
+    "/v1/accounts",
+    updateAccountsOutboundScan,
+    "orgApiKeyOrUserToken",
+  ),
+  route(
     "GET",
     "/v1/accounts/usage",
     getAccountsUsage,
@@ -197,7 +204,12 @@ const routes: readonly Route[] = [
     verifyDomain,
     "orgApiKeyOrUserToken",
   ),
-  route("DELETE", "/v1/domains/:domainId", deleteDomain, "orgApiKeyOrUserToken"),
+  route(
+    "DELETE",
+    "/v1/domains/:domainId",
+    deleteDomain,
+    "orgApiKeyOrUserToken",
+  ),
 
   // Messages
   route(
