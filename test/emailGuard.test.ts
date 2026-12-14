@@ -85,6 +85,23 @@ Deno.test("isLikelyVerificationEmail detects signup, activation, and OTP emails 
   );
 });
 
+Deno.test("isLikelyVerificationEmail matches one-time codes with extra whitespace in HTML", () => {
+  assertEquals(
+    isLikelyVerificationEmail({
+      subject: "Your sign-in details",
+      html: "<p>Your one   time    passcode is 481516.</p>",
+    }),
+    true,
+  );
+  assertEquals(
+    isLikelyVerificationEmail({
+      subject: "Your sign-in details",
+      html: "<p>Use the one-time   code\n   481516 to sign in.</p>",
+    }),
+    true,
+  );
+});
+
 Deno.test("isLikelyVerificationEmail ignores marketing, markup, and quoted history", () => {
   assertEquals(
     isLikelyVerificationEmail({
