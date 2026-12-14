@@ -76,6 +76,68 @@ Deno.test("isLikelyVerificationEmail detects signup, activation, and OTP emails 
     }),
     false,
   );
+  assertEquals(
+    isLikelyVerificationEmail({
+      subject: "Your one-time passcode",
+      text: "Enter 481516 within 10 minutes to finish signing in.",
+    }),
+    true,
+  );
+});
+
+Deno.test("isLikelyVerificationEmail ignores marketing, markup, and quoted history", () => {
+  assertEquals(
+    isLikelyVerificationEmail({
+      subject: "Your welcome gift has arrived",
+      text: "One time use only. Limit one per customer. Void where prohibited.",
+    }),
+    false,
+  );
+  assertEquals(
+    isLikelyVerificationEmail({
+      subject: "Receipt for your payment",
+      text: "This is a one-time payment of $5.00. No further charges.",
+    }),
+    false,
+  );
+  assertEquals(
+    isLikelyVerificationEmail({
+      subject: "Before we ship: confirm your shipping address",
+      text: "Please confirm the delivery address for order 1234.",
+    }),
+    false,
+  );
+  assertEquals(
+    isLikelyVerificationEmail({
+      subject: "Re: discount question",
+      text: "You can use the code SAVE10 when you sign in next week.",
+    }),
+    false,
+  );
+  assertEquals(
+    isLikelyVerificationEmail({
+      subject: "Welcome to the rewards program",
+      html:
+        "<style>.link { color: inherit } /* Gmail Link Reset */</style><a class=\"confirm-link\" href=\"https://example.com/p/1\">Read more</a>",
+    }),
+    false,
+  );
+  assertEquals(
+    isLikelyVerificationEmail({
+      subject: "Re: our setup notes",
+      text:
+        "Thanks, that makes sense.\n\nOn Mon, Dec 8, 2026 Sam <sam@example.com> wrote:\n> Note on OTP emails: signup mailboxes block verification emails.\n",
+    }),
+    false,
+  );
+  assertEquals(
+    isLikelyVerificationEmail({
+      subject: "We saved your chatbot",
+      text:
+        "Continue where you left off: https://example.com/ls/click?upn=abc-2Fa-2BTP8AMddFrpDPh",
+    }),
+    false,
+  );
 });
 
 Deno.test({
