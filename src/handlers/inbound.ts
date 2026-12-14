@@ -4,6 +4,7 @@ import { db, id } from "../db.ts";
 import { getUtcDayStart, isPayingOrg, planDetails } from "../planData.ts";
 import {
   bytesToHex,
+  isWebhookEventSeen,
   markWebhookEventSeen,
   sanitizeAttachmentFilename,
   timingSafeEqualStrings,
@@ -227,8 +228,7 @@ const verifySvixSignature = async (
     }),
   );
 
-  if (!results.some(Boolean)) return false;
-  return await markWebhookEventSeen(`svix:${svixId}`, replayTtlMs);
+  return results.some(Boolean);
 };
 
 const verifyForwardEmailSignature = async (
@@ -254,6 +254,11 @@ const verifyForwardEmailSignature = async (
   return timingSafeEqualStrings(signature.toLowerCase(), expectedHex);
 };
 
+const svixReplayKey = (req: Request): string | null => {
+  const svixId = req.headers.get("svix-id");
+  return req.headers.has("svix-signature") && svixId ? `svix:${svixId}` : null;
+};
+
 export const verifyInboundSignature = async (
   req: Request,
   body: string,
@@ -265,7 +270,7 @@ export const verifyInboundSignature = async (
   }
   if (req.headers.has("svix-signature")) {
     const valid = await verifySvixSignature(req, body, secret);
-    if (!valid) console.warn("[inbound] Svix signature mismatch or replay");
+    if (!valid) console.warn("[inbound] Svix signature mismatch");
     return valid;
   }
   if (req.headers.has("x-webhook-signature")) {
@@ -584,12 +589,10 @@ export const deliverInboundToAccount = async ({
   account,
   email,
   scanResult,
-  deduplicateByExternalId,
 }: {
   readonly account: InboundAccountRecord;
   readonly email: InboundEmail;
   readonly scanResult: InboundScanOutcome;
-  readonly deduplicateByExternalId: boolean;
 }): Promise<
   { readonly delivered: boolean; readonly attachmentLimitExceeded?: boolean }
 > => {
@@ -600,10 +603,7 @@ export const deliverInboundToAccount = async ({
     return { delivered: false };
   }
 
-  if (
-    deduplicateByExternalId &&
-    await hasExistingInboundMessage(account.id, email.messageId)
-  ) {
+  if (await hasExistingInboundMessage(account.id, email.messageId)) {
     return { delivered: false };
   }
 
@@ -846,8 +846,37 @@ const extractDomain = (address: string): string => {
   return idx > 0 ? address.slice(idx + 1).toLowerCase() : "";
 };
 
+export const queryInboundAccounts = async (address: string) =>
+  (await db.query({
+    accounts: {
+      $: { where: { address } },
+      webhooks: {},
+      organization: {
+        billingUser: {},
+        members: {},
+      },
+    },
+  })).accounts;
+
+const queryHostedCustomDomain = async (name: string): Promise<boolean> => {
+  const { domains } = await db.query({
+    domains: {
+      $: {
+        where: { name },
+        fields: ["name", "status", "isFrozen", "expiresAt"],
+      },
+    },
+  });
+  const match = domains[0];
+  return Boolean(
+    match && isDomainVerified(match.status) &&
+      isDomainBillingActive(match, Date.now()),
+  );
+};
+
 const filterHostedRecipients = async (
   candidates: readonly string[],
+  isHostedCustomDomain: typeof queryHostedCustomDomain,
 ): Promise<readonly string[]> => {
   const coreDomain = emailDomain.toLowerCase();
   const normalized = unique(candidates.map(extractAddress)).filter((addr) =>
@@ -858,32 +887,13 @@ const filterHostedRecipients = async (
       .map(extractDomain)
       .filter((d) => Boolean(d) && d !== coreDomain),
   );
-  const verifiedCustomDomains = new Set<string>();
-  const now = Date.now();
-  if (customDomains.length > 0) {
-    const lookups = await Promise.allSettled(
-      customDomains.map(async (name) => {
-        const { domains } = await db.query({
-          domains: {
-            $: {
-              where: { name },
-              fields: ["name", "status", "isFrozen", "expiresAt"],
-            },
-          },
-        });
-        const match = domains[0];
-        return match && isDomainVerified(match.status) &&
-            isDomainBillingActive(match, now)
-          ? name
-          : null;
-      }),
-    );
-    lookups.forEach((r) => {
-      if (r.status === "fulfilled" && r.value) {
-        verifiedCustomDomains.add(r.value);
-      }
-    });
-  }
+  const verifiedCustomDomains = new Set(
+    (await Promise.all(
+      customDomains.map(async (name) =>
+        (await isHostedCustomDomain(name)) ? name : null
+      ),
+    )).filter((name): name is string => Boolean(name)),
+  );
   return normalized
     .filter((addr) => {
       const domain = extractDomain(addr);
@@ -892,7 +902,17 @@ const filterHostedRecipients = async (
     .slice(0, maxRecipientsPerEvent);
 };
 
-export const handleInbound = async (
+type InboundLookups = {
+  readonly queryAccounts: typeof queryInboundAccounts;
+  readonly queryHostedCustomDomain: typeof queryHostedCustomDomain;
+};
+
+// A failed lookup must fail the webhook so the sender retries the delivery,
+// instead of answering 200 and dropping the mail.
+export const makeInboundHandler = (
+  { queryAccounts, queryHostedCustomDomain }: InboundLookups,
+) =>
+async (
   req: Request,
   _params: Record<string, string>,
   _orgId: string,
@@ -911,6 +931,13 @@ export const handleInbound = async (
 
     const valid = await verifyInboundSignature(req, body);
     if (!valid) {
+      return Response.json(
+        { error: "Invalid signature", code: "UNAUTHORIZED" },
+        { status: 401 },
+      );
+    }
+    const replayKey = svixReplayKey(req);
+    if (replayKey && await isWebhookEventSeen(replayKey)) {
       return Response.json(
         { error: "Invalid signature", code: "UNAUTHORIZED" },
         { status: 401 },
@@ -959,37 +986,20 @@ export const handleInbound = async (
       ? envelopeRecipients
       : [...email.to, ...(email.cc ?? [])];
 
-    const recipients = await filterHostedRecipients(candidateRecipients);
+    const recipients = await filterHostedRecipients(
+      candidateRecipients,
+      queryHostedCustomDomain,
+    );
 
     let matched = 0;
     for (const address of recipients) {
-      // deno-lint-ignore no-explicit-any
-      let accounts: any[];
-      try {
-        const result = await db.query({
-          accounts: {
-            $: { where: { address } },
-            webhooks: {},
-            organization: {
-              billingUser: {},
-              members: {},
-            },
-          },
-        });
-        accounts = result.accounts;
-      } catch (e) {
-        console.error("[inbound] DB query failed for address:", address, e);
-        continue;
-      }
-
+      const accounts = await queryAccounts(address);
       const account = accounts[0];
       if (!account) continue;
-
       const outcome = await deliverInboundToAccount({
         account,
         email,
         scanResult,
-        deduplicateByExternalId: false,
       });
       if (outcome.attachmentLimitExceeded) {
         return Response.json(
@@ -1000,12 +1010,18 @@ export const handleInbound = async (
       if (outcome.delivered) matched++;
     }
 
+    if (replayKey) await markWebhookEventSeen(replayKey, replayTtlMs);
     return Response.json({ received: true, matched });
   } catch (err) {
-    console.error("[inbound] Unhandled error in handleInbound:", err);
+    console.error("[inbound] Unhandled error in inbound handler:", err);
     return Response.json(
       { error: "Internal inbound processing error", code: "INTERNAL_ERROR" },
       { status: 500 },
     );
   }
 };
+
+export const handleInbound = makeInboundHandler({
+  queryAccounts: queryInboundAccounts,
+  queryHostedCustomDomain,
+});

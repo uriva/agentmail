@@ -39,7 +39,6 @@ Deno.test("inactive inbound mailboxes emit a queryable suppression log", async (
       },
       email: syntheticEmail,
       scanResult: { allowed: true, isVerification: false },
-      deduplicateByExternalId: false,
     });
     assertEquals(result.delivered, false);
   });
@@ -59,7 +58,6 @@ Deno.test("inbound mail for a mailbox without an organization emits a suppressio
       },
       email: syntheticEmail,
       scanResult: { allowed: true, isVerification: false },
-      deduplicateByExternalId: false,
     });
     assertEquals(result.delivered, false);
   });
@@ -92,7 +90,6 @@ Deno.test("oversized inbound attachments emit a suppression log", async () => {
         }],
       },
       scanResult: { allowed: true, isVerification: false },
-      deduplicateByExternalId: false,
     });
     assertEquals(result.attachmentLimitExceeded, true);
   });

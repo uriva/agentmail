@@ -463,3 +463,20 @@ export const markWebhookEventSeen = async (
   replayIds.set(eventKey, now + ttlMs);
   return true;
 };
+
+export const isWebhookEventSeen = async (
+  eventKey: string,
+): Promise<boolean> => {
+  const stub = getSecurityGuardStub(`replay:${eventKey}`);
+  if (stub) {
+    const res = await stub.fetch("https://do/replay/check", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ eventKey }),
+    });
+    const data = (await res.json()) as { seen?: boolean };
+    return Boolean(data.seen);
+  }
+  const existingExpiry = replayIds.get(eventKey);
+  return existingExpiry !== undefined && existingExpiry > Date.now();
+};

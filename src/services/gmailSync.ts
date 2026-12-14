@@ -53,7 +53,6 @@ const ingestGmailMessageId = async (
     account,
     email,
     scanResult,
-    deduplicateByExternalId: true,
   });
   return outcome.delivered;
 };
