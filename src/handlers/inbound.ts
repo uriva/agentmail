@@ -1011,7 +1011,6 @@ async (
     }
 
     if (replayKey) await markWebhookEventSeen(replayKey, replayTtlMs);
-    if (replayKey) await markWebhookEventSeen(replayKey, replayTtlMs);
     return Response.json({ received: true, matched });
   } catch (err) {
     console.error("[inbound] Unhandled error in inbound handler:", err);

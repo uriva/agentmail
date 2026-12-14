@@ -56,7 +56,6 @@ Deno.test("blocked trial verification emails send a safe email.blocked webhook",
         html: "<p>Synthetic private body with code 123456</p>",
       },
       scanResult: { allowed: true, isVerification: true },
-      deduplicateByExternalId: false,
     });
 
     assertEquals(outcome.delivered, true);
