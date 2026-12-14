@@ -180,7 +180,7 @@ Deno.test("Billing & account expiration flow", async (t) => {
   });
 
   await t.step(
-    "Renewal cron renews mailbox when organization has balance",
+    "Renewal cron revives a frozen mailbox and it accepts inbound mail",
     async () => {
       // Add $5 to org balance
       await db.transact([
@@ -199,6 +199,44 @@ Deno.test("Billing & account expiration flow", async (t) => {
       assertEquals(accounts[0].isFrozen, false); // Unfrozen
       assertEquals(accounts[0].sendsThisMonth, 0); // Reset sends
       assertEquals(accounts[0].expiresAt! > Date.now(), true); // Extended
+
+      Deno.env.set("INBOUND_WEBHOOK_SECRET", "synthetic-revival-secret");
+      const inboundBody = JSON.stringify({
+        from: "sender@example.com",
+        to: [`test-${testAccountId}@theagentmail.net`],
+        subject: "Synthetic message after renewal",
+        text: "The renewed mailbox receives mail.",
+      });
+      const inboundSignature = await hmacSha256Hex(
+        "synthetic-revival-secret",
+        inboundBody,
+      );
+      const inboundRes = await handleInbound(
+        new Request("http://localhost/v1/inbound", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-webhook-signature": inboundSignature,
+          },
+          body: inboundBody,
+        }),
+        {},
+        testOrgId,
+      );
+      assertEquals(inboundRes.status, 200);
+      assertEquals((await inboundRes.json()).matched, 1);
+
+      const { messages: revivedMessages } = await db.query({
+        messages: {
+          $: {
+            where: {
+              "account.id": testAccountId,
+              direction: "inbound",
+            },
+          },
+        },
+      });
+      assertEquals(revivedMessages.length, 1);
     },
   );
 
