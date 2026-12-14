@@ -4,6 +4,7 @@ import { db, id } from "../db.ts";
 import { getUtcDayStart, isPayingOrg, planDetails } from "../planData.ts";
 import {
   bytesToHex,
+  isWebhookEventSeen,
   markWebhookEventSeen,
   sanitizeAttachmentFilename,
   timingSafeEqualStrings,
@@ -227,8 +228,7 @@ const verifySvixSignature = async (
     }),
   );
 
-  if (!results.some(Boolean)) return false;
-  return await markWebhookEventSeen(`svix:${svixId}`, replayTtlMs);
+  return results.some(Boolean);
 };
 
 const verifyForwardEmailSignature = async (
@@ -254,6 +254,11 @@ const verifyForwardEmailSignature = async (
   return timingSafeEqualStrings(signature.toLowerCase(), expectedHex);
 };
 
+const svixReplayKey = (req: Request): string | null => {
+  const svixId = req.headers.get("svix-id");
+  return req.headers.has("svix-signature") && svixId ? `svix:${svixId}` : null;
+};
+
 export const verifyInboundSignature = async (
   req: Request,
   body: string,
@@ -265,7 +270,7 @@ export const verifyInboundSignature = async (
   }
   if (req.headers.has("svix-signature")) {
     const valid = await verifySvixSignature(req, body, secret);
-    if (!valid) console.warn("[inbound] Svix signature mismatch or replay");
+    if (!valid) console.warn("[inbound] Svix signature mismatch");
     return valid;
   }
   if (req.headers.has("x-webhook-signature")) {
@@ -584,12 +589,10 @@ export const deliverInboundToAccount = async ({
   account,
   email,
   scanResult,
-  deduplicateByExternalId,
 }: {
   readonly account: InboundAccountRecord;
   readonly email: InboundEmail;
   readonly scanResult: InboundScanOutcome;
-  readonly deduplicateByExternalId: boolean;
 }): Promise<
   { readonly delivered: boolean; readonly attachmentLimitExceeded?: boolean }
 > => {
@@ -600,10 +603,7 @@ export const deliverInboundToAccount = async ({
     return { delivered: false };
   }
 
-  if (
-    deduplicateByExternalId &&
-    await hasExistingInboundMessage(account.id, email.messageId)
-  ) {
+  if (await hasExistingInboundMessage(account.id, email.messageId)) {
     return { delivered: false };
   }
 
@@ -846,7 +846,7 @@ const extractDomain = (address: string): string => {
   return idx > 0 ? address.slice(idx + 1).toLowerCase() : "";
 };
 
-const queryInboundAccounts = async (address: string) =>
+export const queryInboundAccounts = async (address: string) =>
   (await db.query({
     accounts: {
       $: { where: { address } },
@@ -936,6 +936,13 @@ async (
         { status: 401 },
       );
     }
+    const replayKey = svixReplayKey(req);
+    if (replayKey && await isWebhookEventSeen(replayKey)) {
+      return Response.json(
+        { error: "Invalid signature", code: "UNAUTHORIZED" },
+        { status: 401 },
+      );
+    }
 
     // deno-lint-ignore no-explicit-any
     const raw: any = (() => {
@@ -993,7 +1000,6 @@ async (
         account,
         email,
         scanResult,
-        deduplicateByExternalId: false,
       });
       if (outcome.attachmentLimitExceeded) {
         return Response.json(
@@ -1004,6 +1010,8 @@ async (
       if (outcome.delivered) matched++;
     }
 
+    if (replayKey) await markWebhookEventSeen(replayKey, replayTtlMs);
+    if (replayKey) await markWebhookEventSeen(replayKey, replayTtlMs);
     return Response.json({ received: true, matched });
   } catch (err) {
     console.error("[inbound] Unhandled error in inbound handler:", err);

@@ -147,6 +147,18 @@ export class SecurityGuardDO {
       return Response.json({ fresh: true });
     }
 
+    if (url.pathname === "/replay/check") {
+      const eventKey = String(body.eventKey ?? "");
+      const seen = this.sql
+        .exec(
+          "SELECT key FROM replay_ids WHERE key = ? AND expires_at > ?",
+          eventKey,
+          now,
+        )
+        .toArray();
+      return Response.json({ seen: seen.length > 0 });
+    }
+
     return new Response("Not found", { status: 404 });
   }
 }

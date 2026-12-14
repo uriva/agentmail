@@ -104,7 +104,6 @@ Deno.test("mailbox and inbound analytics include only organization and mailbox i
         account,
         email,
         scanResult: { allowed: true, isVerification: false },
-        deduplicateByExternalId: true,
       });
     assertEquals((await deliver()).delivered, true);
     assertEquals((await deliver()).delivered, false);
@@ -155,7 +154,6 @@ Deno.test("mailbox and inbound analytics include only organization and mailbox i
         account: trialAccount,
         email: blockedEmail,
         scanResult: { allowed: true, isVerification: true },
-        deduplicateByExternalId: true,
       });
     assertEquals((await block()).delivered, true);
     assertEquals((await block()).delivered, false);
