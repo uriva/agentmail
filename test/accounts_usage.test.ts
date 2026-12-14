@@ -197,8 +197,28 @@ Deno.test("Dashboard handle-receive regression: AccountsList avoids joining mess
   assertEquals(dashboardCode.includes("messages: {}"), false);
   assert(dashboardCode.includes("/v1/accounts/usage"));
 
+  assert(dashboardCode.includes("Your inbox is ready"));
+  assert(dashboardCode.includes("navigator.clipboard.writeText(address)"));
+  assert(dashboardCode.includes('"Copied"'));
+  assert(
+    dashboardCode.replace(/\s+/g, " ").includes(
+      "Send a normal email to this address, then open Messages to watch it arrive.",
+    ),
+  );
+
   const messagesListCode = await Deno.readTextFile(
     "web/src/AccountMessagesList.tsx",
   );
   assert(messagesListCode.includes("fields:"));
+  assert(
+    messagesListCode.replace(/\s+/g, " ").includes(
+      "Send a normal email to this address, then keep Messages open to watch it arrive.",
+    ),
+  );
+  assert(
+    messagesListCode.includes("navigator.clipboard.writeText(accountAddress)"),
+  );
+  assert(
+    messagesListCode.includes('copiedAddress ? "Copied" : "Copy address"'),
+  );
 });

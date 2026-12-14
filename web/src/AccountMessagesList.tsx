@@ -43,6 +43,16 @@ export const AccountMessagesList = ({
   const [expandedMessageId, setExpandedMessageId] = useState<string | null>(
     null,
   );
+  const [copiedAddress, setCopiedAddress] = useState(false);
+
+  const handleCopyAddress = async () => {
+    try {
+      await navigator.clipboard.writeText(accountAddress);
+      setCopiedAddress(true);
+      setTimeout(() => setCopiedAddress(false), 2000);
+    } catch {
+    }
+  };
 
   const { data, isLoading, error, loadNextPage, canLoadNextPage, retry } =
     useInfiniteQuery({
@@ -114,7 +124,26 @@ export const AccountMessagesList = ({
         />
       )}
       {messages.length === 0
-        ? <div class="text-slate-500 text-center py-4">No messages yet.</div>
+        ? (
+          <div class="py-4 space-y-3">
+            <p class="text-slate-500 text-center">
+              No messages yet. Send a normal email to this address, then keep
+              Messages open to watch it arrive.
+            </p>
+            <div class="flex items-center justify-center gap-2 flex-wrap">
+              <code class="bg-slate-950/60 text-slate-300 px-3 py-2 rounded font-mono text-xs break-all">
+                {accountAddress}
+              </code>
+              <button
+                type="button"
+                onClick={handleCopyAddress}
+                class="px-2.5 py-1.5 bg-slate-700 hover:bg-slate-600 text-white text-xs rounded transition-colors flex-shrink-0"
+              >
+                {copiedAddress ? "Copied" : "Copy address"}
+              </button>
+            </div>
+          </div>
+        )
         : (
           <>
             {messages.map((msg) => {
