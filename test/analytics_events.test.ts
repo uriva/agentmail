@@ -1,0 +1,159 @@
+import { assert, assertEquals } from "@std/assert";
+import { db, id } from "../src/db.ts";
+import { createAccount } from "../src/handlers/accounts.ts";
+import { deliverInboundToAccount } from "../src/handlers/inbound.ts";
+import { setCaptureEventForTests } from "../src/services/posthog.ts";
+
+Deno.env.set("DENO_ENV", "test");
+
+type CapturedEvent = {
+  distinctId: string;
+  event: string;
+  properties: Record<string, unknown>;
+};
+
+Deno.test("mailbox and inbound analytics include only organization and mailbox ids", async () => {
+  const events: CapturedEvent[] = [];
+  const orgId = id();
+  const trialOrgId = id();
+  const trialMailboxId = id();
+  const trialMessageId = id();
+  const mailboxIds: string[] = [];
+  setCaptureEventForTests((distinctId, event, properties) => {
+    events.push({ distinctId, event, properties });
+  });
+
+  try {
+    await db.transact([
+      db.tx.organizations[orgId]!.update({
+        name: "Synthetic Analytics Org",
+        createdAt: Date.now(),
+        balance: 5,
+        admin: true,
+      }),
+    ]);
+    const response = await createAccount(
+      new Request("http://localhost/v1/accounts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ address: `synthetic-${id()}@theagentmail.net` }),
+      }),
+      {},
+      orgId,
+    );
+    assertEquals(response.status, 201);
+    const created = await response.json();
+    const mailboxId: string = created.data.id;
+    mailboxIds.push(mailboxId);
+    const expectedProperties = { org_id: orgId, mailbox_id: mailboxId };
+    assertEquals(
+      events.find((event) => event.event === "mailbox_created")?.properties,
+      expectedProperties,
+    );
+
+    const account = {
+      id: mailboxId,
+      address: created.data.address,
+      organization: { id: orgId, admin: true },
+    };
+    const email = {
+      from: "sender@example.test",
+      to: [account.address],
+      subject: "Synthetic inbound message",
+      text: "Synthetic message body",
+      messageId: id(),
+    };
+    const deliver = () =>
+      deliverInboundToAccount({
+        account,
+        email,
+        scanResult: { allowed: true, isVerification: false },
+        deduplicateByExternalId: true,
+      });
+    assertEquals((await deliver()).delivered, true);
+    assertEquals((await deliver()).delivered, false);
+    assertEquals(
+      events.filter((event) => event.event === "email_received").map((e) =>
+        e.properties
+      ),
+      [expectedProperties],
+    );
+
+    await db.transact([
+      db.tx.organizations[trialOrgId]!.update({
+        name: "Synthetic Trial Org",
+        createdAt: Date.now(),
+        balance: 0,
+        trialUsed: true,
+        admin: false,
+      }),
+      db.tx.accounts[trialMailboxId]!.update({
+        address: `trial-${trialMailboxId}@theagentmail.net`,
+        createdAt: Date.now(),
+        expiresAt: Date.now() + 60_000,
+        isFrozen: false,
+      }),
+      db.tx.accounts[trialMailboxId]!.link({ organization: trialOrgId }),
+    ]);
+    const trialAccount = {
+      id: trialMailboxId,
+      address: `trial-${trialMailboxId}@theagentmail.net`,
+      expiresAt: Date.now() + 60_000,
+      isFrozen: false,
+      organization: {
+        id: trialOrgId,
+        balance: 0,
+        trialUsed: true,
+        admin: false,
+      },
+    };
+    const blockedEmail = {
+      from: "synthetic-sender@example.test",
+      to: [trialAccount.address],
+      subject: "Synthetic verification message",
+      text: "Synthetic verification code",
+      messageId: trialMessageId,
+    };
+    const block = () =>
+      deliverInboundToAccount({
+        account: trialAccount,
+        email: blockedEmail,
+        scanResult: { allowed: true, isVerification: true },
+        deduplicateByExternalId: true,
+      });
+    assertEquals((await block()).delivered, true);
+    assertEquals((await block()).delivered, false);
+    assertEquals(
+      events.filter((event) => event.event === "trial_email_blocked").map((e) =>
+        e.properties
+      ),
+      [{ org_id: trialOrgId, mailbox_id: trialMailboxId }],
+    );
+    mailboxIds.push(trialMailboxId);
+
+    const dashboardSource = await Deno.readTextFile(
+      "web/src/AccountMessagesList.tsx",
+    );
+    assert(dashboardSource.includes('posthog.capture("blocked_email_opened"'));
+    assert(dashboardSource.includes("org_id: orgId"));
+    assert(dashboardSource.includes("mailbox_id: accountId"));
+  } finally {
+    setCaptureEventForTests();
+    const messageResults = await Promise.all(
+      mailboxIds.map((mailboxId) =>
+        db.query({
+          messages: {
+            $: { where: { "account.id": mailboxId }, fields: ["id"] },
+          },
+        })
+      ),
+    );
+    const messages = messageResults.flatMap((result) => result.messages);
+    await db.transact([
+      ...messages.map((message) => db.tx.messages[message.id]!.delete()),
+      ...mailboxIds.map((mailboxId) => db.tx.accounts[mailboxId]!.delete()),
+      db.tx.organizations[orgId]!.delete(),
+      db.tx.organizations[trialOrgId]!.delete(),
+    ]);
+  }
+});

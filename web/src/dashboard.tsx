@@ -907,6 +907,7 @@ const AccountsList = ({
                       <AccountMessagesList
                         accountId={account.id}
                         accountAddress={account.address}
+                        orgId={orgId}
                         isPaid={isPaid}
                         onTopup={isAdmin ? undefined : handleQuickTopup}
                         topupLoading={topupLoading}

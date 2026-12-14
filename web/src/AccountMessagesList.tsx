@@ -30,12 +30,14 @@ const BlockedVerificationBanner = ({
 export const AccountMessagesList = ({
   accountId,
   accountAddress,
+  orgId,
   isPaid,
   onTopup,
   topupLoading,
 }: {
   accountId: string;
   accountAddress: string;
+  orgId: string;
   isPaid?: boolean;
   onTopup?: () => void;
   topupLoading?: boolean;
@@ -130,8 +132,18 @@ export const AccountMessagesList = ({
                   class="bg-slate-900 rounded-lg border border-slate-700"
                 >
                   <div
-                    onClick={() =>
-                      setExpandedMessageId(isExpanded ? null : msg.id)}
+                    onClick={() => {
+                      const isOpening = !isExpanded;
+                      setExpandedMessageId(isOpening ? msg.id : null);
+                      if (isOpening && isBlocked) {
+                        import("posthog-js").then(({ posthog }) => {
+                          posthog.capture("blocked_email_opened", {
+                            org_id: orgId,
+                            mailbox_id: accountId,
+                          });
+                        });
+                      }
+                    }}
                     class={`flex items-center gap-3 p-3 cursor-pointer hover:bg-slate-800/50 transition-colors ${
                       isExpanded ? "border-b border-slate-700" : ""
                     }`}

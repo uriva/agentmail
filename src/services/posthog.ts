@@ -4,6 +4,21 @@ const POSTHOG_HOST = Deno.env.get("POSTHOG_HOST") ?? "https://us.i.posthog.com";
 const POSTHOG_API_KEY = Deno.env.get("POSTHOG_API_KEY") ?? "";
 
 const pendingBackgroundTasks = new Set<Promise<unknown>>();
+const captureEventForTests: (((
+  distinctId: string,
+  event: string,
+  properties: Record<string, unknown>,
+) => void) | undefined)[] = [];
+
+const setCaptureEventForTests = (
+  capture?: (
+    distinctId: string,
+    event: string,
+    properties: Record<string, unknown>,
+  ) => void,
+): void => {
+  captureEventForTests[0] = capture;
+};
 
 const trackBackgroundTask = <T>(p: Promise<T>): Promise<T> => {
   const tracked = p.catch(() => {}).finally(() => {
@@ -23,8 +38,13 @@ const captureEvent = (
   distinctId: string,
   event: string,
   properties: Record<string, unknown> = {},
-): Promise<void> =>
-  POSTHOG_API_KEY
+): Promise<void> => {
+  const captureForTest = captureEventForTests[0];
+  if (captureForTest) {
+    captureForTest(distinctId, event, properties);
+    return Promise.resolve();
+  }
+  return POSTHOG_API_KEY
     ? trackBackgroundTask(
       fetch(`${POSTHOG_HOST}/capture/`, {
         method: "POST",
@@ -39,6 +59,7 @@ const captureEvent = (
       }).then(() => undefined),
     )
     : Promise.resolve();
+};
 
 const trackOrgEvent = (orgId: string, event: string) =>
   pipe(
@@ -48,6 +69,7 @@ const trackOrgEvent = (orgId: string, event: string) =>
 
 export {
   captureEvent,
+  setCaptureEventForTests,
   trackBackgroundTask,
   trackOrgEvent,
   waitBackgroundTasks,

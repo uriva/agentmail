@@ -507,6 +507,10 @@ const createAccount = async (
     await db.transact(txOps);
 
     captureEvent(orgId, "account_created", { accountId, isTrial });
+    captureEvent(orgId, "mailbox_created", {
+      org_id: orgId,
+      mailbox_id: accountId,
+    });
     await notifyOverseer(address, input.displayName, orgId);
     if (isTrial) {
       trackBackgroundTask(
