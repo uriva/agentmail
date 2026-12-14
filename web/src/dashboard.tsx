@@ -21,7 +21,7 @@ const requestTopupCheckoutUrl = async (userToken: string, orgId: string) => {
     body: JSON.stringify({
       successUrl:
         `${window.location.origin}/app?checkout=success&session_id={CHECKOUT_SESSION_ID}`,
-      cancelUrl: `${window.location.origin}/app`,
+      cancelUrl: `${window.location.origin}/app?checkout=cancelled`,
     }),
   });
   const json = await res.json();
