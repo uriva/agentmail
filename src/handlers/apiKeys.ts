@@ -1,4 +1,5 @@
 import { db, id } from "../db.ts";
+import { captureEvent } from "../services/posthog.ts";
 
 export type ApiKeyScope = "read" | "read_write";
 
@@ -96,6 +97,11 @@ export const createApiKey = async (
   }
 
   await db.transact(txOps);
+  captureEvent(orgId, "api_key_created", {
+    org_id: orgId,
+    ...(accountId ? { mailbox_id: accountId } : {}),
+    scope,
+  });
 
   return Response.json({
     data: {
@@ -193,6 +199,11 @@ export const createAccountApiKey = async (
   ];
 
   await db.transact(txOps);
+  captureEvent(orgId, "api_key_created", {
+    org_id: orgId,
+    mailbox_id: accountId,
+    scope,
+  });
 
   return Response.json({
     data: {
