@@ -846,8 +846,37 @@ const extractDomain = (address: string): string => {
   return idx > 0 ? address.slice(idx + 1).toLowerCase() : "";
 };
 
+const queryInboundAccounts = async (address: string) =>
+  (await db.query({
+    accounts: {
+      $: { where: { address } },
+      webhooks: {},
+      organization: {
+        billingUser: {},
+        members: {},
+      },
+    },
+  })).accounts;
+
+const queryHostedCustomDomain = async (name: string): Promise<boolean> => {
+  const { domains } = await db.query({
+    domains: {
+      $: {
+        where: { name },
+        fields: ["name", "status", "isFrozen", "expiresAt"],
+      },
+    },
+  });
+  const match = domains[0];
+  return Boolean(
+    match && isDomainVerified(match.status) &&
+      isDomainBillingActive(match, Date.now()),
+  );
+};
+
 const filterHostedRecipients = async (
   candidates: readonly string[],
+  isHostedCustomDomain: typeof queryHostedCustomDomain,
 ): Promise<readonly string[]> => {
   const coreDomain = emailDomain.toLowerCase();
   const normalized = unique(candidates.map(extractAddress)).filter((addr) =>
@@ -858,32 +887,13 @@ const filterHostedRecipients = async (
       .map(extractDomain)
       .filter((d) => Boolean(d) && d !== coreDomain),
   );
-  const verifiedCustomDomains = new Set<string>();
-  const now = Date.now();
-  if (customDomains.length > 0) {
-    const lookups = await Promise.allSettled(
-      customDomains.map(async (name) => {
-        const { domains } = await db.query({
-          domains: {
-            $: {
-              where: { name },
-              fields: ["name", "status", "isFrozen", "expiresAt"],
-            },
-          },
-        });
-        const match = domains[0];
-        return match && isDomainVerified(match.status) &&
-            isDomainBillingActive(match, now)
-          ? name
-          : null;
-      }),
-    );
-    lookups.forEach((r) => {
-      if (r.status === "fulfilled" && r.value) {
-        verifiedCustomDomains.add(r.value);
-      }
-    });
-  }
+  const verifiedCustomDomains = new Set(
+    (await Promise.all(
+      customDomains.map(async (name) =>
+        (await isHostedCustomDomain(name)) ? name : null
+      ),
+    )).filter((name): name is string => Boolean(name)),
+  );
   return normalized
     .filter((addr) => {
       const domain = extractDomain(addr);
@@ -892,7 +902,17 @@ const filterHostedRecipients = async (
     .slice(0, maxRecipientsPerEvent);
 };
 
-export const handleInbound = async (
+type InboundLookups = {
+  readonly queryAccounts: typeof queryInboundAccounts;
+  readonly queryHostedCustomDomain: typeof queryHostedCustomDomain;
+};
+
+// A failed lookup must fail the webhook so the sender retries the delivery,
+// instead of answering 200 and dropping the mail.
+export const makeInboundHandler = (
+  { queryAccounts, queryHostedCustomDomain }: InboundLookups,
+) =>
+async (
   req: Request,
   _params: Record<string, string>,
   _orgId: string,
@@ -959,32 +979,16 @@ export const handleInbound = async (
       ? envelopeRecipients
       : [...email.to, ...(email.cc ?? [])];
 
-    const recipients = await filterHostedRecipients(candidateRecipients);
+    const recipients = await filterHostedRecipients(
+      candidateRecipients,
+      queryHostedCustomDomain,
+    );
 
     let matched = 0;
     for (const address of recipients) {
-      // deno-lint-ignore no-explicit-any
-      let accounts: any[];
-      try {
-        const result = await db.query({
-          accounts: {
-            $: { where: { address } },
-            webhooks: {},
-            organization: {
-              billingUser: {},
-              members: {},
-            },
-          },
-        });
-        accounts = result.accounts;
-      } catch (e) {
-        console.error("[inbound] DB query failed for address:", address, e);
-        continue;
-      }
-
+      const accounts = await queryAccounts(address);
       const account = accounts[0];
       if (!account) continue;
-
       const outcome = await deliverInboundToAccount({
         account,
         email,
@@ -1002,10 +1006,15 @@ export const handleInbound = async (
 
     return Response.json({ received: true, matched });
   } catch (err) {
-    console.error("[inbound] Unhandled error in handleInbound:", err);
+    console.error("[inbound] Unhandled error in inbound handler:", err);
     return Response.json(
       { error: "Internal inbound processing error", code: "INTERNAL_ERROR" },
       { status: 500 },
     );
   }
 };
+
+export const handleInbound = makeInboundHandler({
+  queryAccounts: queryInboundAccounts,
+  queryHostedCustomDomain,
+});
