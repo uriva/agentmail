@@ -943,6 +943,74 @@ Deno.test("Billing & account expiration flow", async (t) => {
   );
 
   await t.step(
+    "Async payment methods report a pending checkout instead of crediting early",
+    async () => {
+      const pendingUserId = id();
+      const pendingSessionId = `cs_test_async_${pendingUserId.replaceAll("-", "")}`;
+
+      await db.transact([
+        db.tx.$users[pendingUserId]!.update({
+          email: `async-pay-${pendingUserId}@example.com`,
+          phoneVerified: false,
+        }),
+      ]);
+
+      const stripeClient = getStripe();
+      const originalRetrieve = stripeClient.checkout.sessions.retrieve;
+      const mockSession = (status: string, paymentStatus: string) => () =>
+        Promise.resolve({
+          id: pendingSessionId,
+          payment_status: paymentStatus,
+          mode: "payment",
+          status,
+          currency: "usd",
+          amount_total: 500,
+          client_reference_id: pendingUserId,
+          metadata: {
+            product: "agentmail",
+            type: "onboarding_topup",
+            userId: pendingUserId,
+            amount: "5",
+          },
+        });
+
+      try {
+        // Crypto/USDC and Cash App close the session as `complete` but unpaid.
+        // deno-lint-ignore no-explicit-any
+        (stripeClient.checkout.sessions as any).retrieve = mockSession(
+          "complete",
+          "unpaid",
+        );
+        const settling = await applyCheckoutSession(
+          pendingSessionId,
+          undefined,
+          pendingUserId,
+        );
+        assertEquals(settling.success, false);
+        assertEquals(settling.pending, true);
+        assertEquals(settling.orgId, undefined);
+
+        // An abandoned (still open) session is not pending, it is simply unpaid.
+        // deno-lint-ignore no-explicit-any
+        (stripeClient.checkout.sessions as any).retrieve = mockSession(
+          "open",
+          "unpaid",
+        );
+        const abandoned = await applyCheckoutSession(
+          pendingSessionId,
+          undefined,
+          pendingUserId,
+        );
+        assertEquals(abandoned.success, false);
+        assertEquals(abandoned.pending, false);
+      } finally {
+        stripeClient.checkout.sessions.retrieve = originalRetrieve;
+        await db.transact([db.tx.$users[pendingUserId]!.delete()]);
+      }
+    },
+  );
+
+  await t.step(
     "INBOUND_FORWARD_MAP forwards inbound mail with Reply-To and blocks forwarding loops",
     async () => {
       const rawMap = JSON.stringify({

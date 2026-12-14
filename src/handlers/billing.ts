@@ -71,6 +71,9 @@ const syncCheckout = async (
   }
 
   const result = await applyCheckoutSession(sessionId, orgId);
+  if (result.pending) {
+    return Response.json({ data: { pending: true } }, { status: 202 });
+  }
   if (!result.success) {
     return Response.json(
       {
@@ -142,7 +145,10 @@ const handleStripeWebhook = async (req: Request): Promise<Response> => {
       sig,
       webhookSecret,
     );
-    if (event.type === "checkout.session.completed") {
+    if (
+      event.type === "checkout.session.completed" ||
+      event.type === "checkout.session.async_payment_succeeded"
+    ) {
       const session = event.data.object as Stripe.Checkout.Session;
       await applyCheckoutSession(session.id);
     }
@@ -235,6 +241,9 @@ const syncOnboardingCheckout = async (
   }
 
   const result = await applyCheckoutSession(sessionId, undefined, userId);
+  if (result.pending) {
+    return Response.json({ data: { pending: true } }, { status: 202 });
+  }
   if (!result.success || !result.orgId) {
     return Response.json(
       {
