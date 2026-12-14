@@ -729,6 +729,10 @@ export const deliverInboundToAccount = async ({
     captureEvent(orgId, "trial_verification_blocked", {
       accountId: account.id,
     });
+    captureEvent(orgId, "trial_email_blocked", {
+      org_id: orgId,
+      mailbox_id: account.id,
+    });
     notifyMessageBlocked({
       orgId,
       accountAddress: account.address,
@@ -741,9 +745,8 @@ export const deliverInboundToAccount = async ({
   }
 
   captureEvent(orgId, "email_received", {
-    accountId: account.id,
-    hasAttachments: attachmentRecords.length > 0,
-    isSpam,
+    org_id: orgId,
+    mailbox_id: account.id,
   });
 
   if (isSpam) return { delivered: true };
