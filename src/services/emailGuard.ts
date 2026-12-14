@@ -51,19 +51,42 @@ const shouldScanOutboundContent = (
 ): boolean => skipOutboundScan !== true || isSharedDomainAddress(address);
 
 const verificationPatterns: readonly RegExp[] = [
-  /\b(verification|verify|confirm|confirmation|activation|activate)\b.{0,30}\b(code|email|account|address|link)\b/i,
-  /\b(code|link)\b.{0,20}\b(verify|confirm|activate|sign[- ]?in|log[- ]?in|reset)\b/i,
-  /\b(one[- ]?time|otp|2fa|two[- ]?factor|passcode|magic[- ]?link|security code|login code|sign[- ]?in code|reset your password|confirm your sign[- ]?up)\b/i,
+  /\b(verification|verify|confirm|confirmation|activation|activate)\b.{0,30}\b(code|email|account|link)\b/i,
+  /\b(code|link)\b.{0,10}\b(verify|confirm|activate|sign[- ]?in|log[- ]?in|reset)\b/i,
+  /\b(one[- ]?time( \w+)? (code|passcode|password|pin|link)|otp|2fa|two[- ]?factor|passcode|magic[- ]?link|security code|login code|sign[- ]?in code|reset your password|confirm your sign[- ]?up)\b/i,
   /\bactivate your\b.{0,40}\baccount\b/i,
-  /\b(verify|confirm) your\b.{0,40}\b(email|account|address)\b/i,
+  /\b(verify|confirm) your\b.{0,40}\b(email|account)\b/i,
 ];
+
+const htmlNoisePattern =
+  /<!--[\s\S]*?-->|<(style|script|blockquote|head)\b[\s\S]*?<\/\1>/gi;
+const tagPattern = /<[^>]*>/g;
+const urlPattern = /\b(https?:\/\/|www\.)\S+/gi;
+const quoteAttributionPattern =
+  /^\s*(On\b.{0,200}\bwrote:|-{2,}\s*(Forwarded message|Original Message)\s*-{2,})\s*$/i;
+
+const visibleHtmlText = (html: string): string =>
+  html.replace(htmlNoisePattern, " ").replace(tagPattern, " ");
+
+// Quoted history is the sender's previous mail, not this message's own copy.
+const ownText = (text: string): string => {
+  const lines = text.split("\n");
+  const attributionIndex = lines.findIndex((line) =>
+    quoteAttributionPattern.test(line)
+  );
+  return (attributionIndex >= 0 ? lines.slice(0, attributionIndex) : lines)
+    .filter((line) => !line.trimStart().startsWith(">"))
+    .join("\n");
+};
 
 const isLikelyVerificationEmail = ({
   subject,
   text,
   html,
 }: Pick<InboundScanParams, "subject" | "text" | "html">): boolean => {
-  const haystack = `${subject}\n${text ?? ""}\n${html ?? ""}`;
+  const haystack = `${subject}\n${ownText(text ?? "")}\n${
+    visibleHtmlText(html ?? "")
+  }`.replace(urlPattern, " ");
   return verificationPatterns.some((pattern) => pattern.test(haystack));
 };
 
