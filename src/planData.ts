@@ -21,7 +21,7 @@ export const planDetails = {
       "Phone-verified to prevent abuse",
       "20 sends/day (100 sends/mo included)",
       "50 receives/day (200 receives/mo included)",
-      "Real-time webhooks (up to 5 per mailbox) & API access",
+      "Real-time webhooks (up to 5 per mailbox) & API access, including trial verification block notices",
       "Full attachment support",
       "Excludes signup, OTP & activation emails (unlocked with $5 deposit)",
     ],

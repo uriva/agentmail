@@ -13,6 +13,11 @@ import { scanInboundEmail } from "../services/emailGuard.ts";
 import { notifyMessageBlocked } from "../services/blockNotifier.ts";
 import { captureEvent } from "../services/posthog.ts";
 import { notifyQuotaExceeded } from "../services/quotaNotifier.ts";
+import {
+  getTrialVerificationBlockInfo,
+  trialVerificationBlockedBody,
+  trialVerificationBlockedSubject,
+} from "../services/trialVerificationBlock.ts";
 import { isDomainBillingActive } from "./domains.ts";
 import { emailDomain, isDomainVerified, sendEmail } from "../services/resend.ts";
 import { uploadFile } from "../services/storage.ts";
@@ -24,10 +29,6 @@ const replayTtlMs = 10 * 60 * 1000;
 const maxRecipientsPerEvent = 10;
 const maxAttachmentsCount = 10;
 const maxTotalAttachmentBytes = 15 * 1024 * 1024;
-const trialVerificationBlockedSubject =
-  "[Verification email blocked on free trial]";
-const trialVerificationBlockedBody =
-  "Verification, OTP, and account activation emails are blocked on free trial mailboxes. Keep this mailbox (releasing it does not reset the free trial), add a one-time $5 prepaid balance (card or USDC, 5 mailbox-months, never expires, no subscription) at https://theagentmail.net/app, then click Resend in your app.";
 
 const buildInboundMessageRecord = ({
   email,
@@ -741,6 +742,26 @@ export const deliverInboundToAccount = async ({
       billingEmail,
       detail: email.from,
     }).catch((err) => console.error("[inbound] Block notify error:", err));
+    await Promise.all(
+      (account.webhooks ?? []).filter((webhook) => webhook.active).map(
+        (webhook) =>
+          deliverWithRetry(
+            webhook.url,
+            webhook.secret,
+            {
+              event: "email.blocked",
+              data: {
+                id: messageId,
+                account_id: account.id,
+                account_address: account.address,
+                ...getTrialVerificationBlockInfo(account.address),
+              },
+              timestamp: Date.now(),
+            },
+            orgId,
+          ),
+      ),
+    );
     return { delivered: true };
   }
 

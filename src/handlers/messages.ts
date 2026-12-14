@@ -13,11 +13,28 @@ import { ensureActiveCustomDomainForAddress } from "./domains.ts";
 import { gmailProvider, sendGmailEmail } from "../services/gmail.ts";
 import { sendEmail } from "../services/resend.ts";
 import { uploadFile } from "../services/storage.ts";
+import {
+  getTrialVerificationBlockInfo,
+  trialVerificationBlockedSubject,
+} from "../services/trialVerificationBlock.ts";
 import type { ApiResponse, SendEmailInput } from "../types.ts";
 
 const maxRecipientsPerMessage = 10;
 const maxAttachmentsPerMessage = 10;
 const maxOutboundAttachmentBytes = 10 * 1024 * 1024;
+
+const getBlockedMessageInfo = ({
+  status,
+  subject,
+  mailboxAddress,
+}: {
+  status: string;
+  subject: string;
+  mailboxAddress: string;
+}) =>
+  status === "blocked" && subject === trialVerificationBlockedSubject
+    ? { blocked: getTrialVerificationBlockInfo(mailboxAddress) }
+    : {};
 
 const spamPatterns = [
   "페이지 소유권 확인",
@@ -464,7 +481,7 @@ const listMessages = async (
     accounts: {
       $: {
         where: { id: accountId, "organization.id": orgId },
-        fields: ["id"],
+        fields: ["id", "address"],
       },
       messages: {
         $: {
@@ -491,6 +508,11 @@ const listMessages = async (
         direction: m.direction,
         status: m.status,
         timestamp: m.timestamp,
+        ...getBlockedMessageInfo({
+          status: m.status,
+          subject: m.subject,
+          mailboxAddress: account.address,
+        }),
       })),
     } satisfies ApiResponse<unknown>,
   );
@@ -563,6 +585,11 @@ const getMessage = async (
         timestamp: message.timestamp,
         inReplyTo: message.inReplyTo || null,
         references: message.references || null,
+        ...getBlockedMessageInfo({
+          status: message.status,
+          subject: message.subject,
+          mailboxAddress: account.address,
+        }),
         attachments: message.attachments.map((a) => ({
           id: a.id,
           filename: a.filename,

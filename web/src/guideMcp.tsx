@@ -20,7 +20,7 @@ const toolsList = [
   ["get_message", "Account or Org", "Read full plain-text/HTML body, threading headers, and attachment metadata."],
   ["send_email", "Read & Send key", "Send email with threading headers (scanned in real time for spam/phishing; omitted on read-only keys)."],
   ["get_attachment_url", "Account or Org", "Generate a 1-hour signed download URL for an attachment."],
-  ["list_webhooks", "Account or Org", "List active inbound email.received webhook subscriptions (read-only)."],
+  ["list_webhooks", "Account or Org", "List inbound webhook subscriptions for delivered email and trial verification block notices (read-only)."],
   ["create_webhook / delete_webhook", "Org Read & Send", "Manage inbound HTTPS webhooks (restricted from account-scoped and read-only keys to prevent prompt-injected inbox forwarding)."],
   ["list_mailboxes / get_balance", "Org key only", "List organization mailboxes and check prepaid balance."],
   ["create_mailbox", "Org Read & Send", "Provision new mailboxes on @theagentmail.net or a verified custom domain from your prepaid balance."],

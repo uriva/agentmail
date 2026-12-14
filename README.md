@@ -98,6 +98,9 @@ wire up sending, inbox polling, and signed webhooks automatically.
 - **Database**: InstantDB (`@instantdb/admin`)
 - **Email provider**: Resend (outbound sending + inbound webhook at
   `POST /inbound`)
+- **Customer webhook events**: `email.received` for delivered mail and a
+  content-free `email.blocked` notice for trial verification mail, including
+  the mailbox and $5 unlock path
 - **Spam & phishing protection**: Real-time outbound and inbound classification
   (`src/services/emailGuard.ts`)
 - **Billing & verification**: Stripe (prepaid balance checkout) and Twilio
