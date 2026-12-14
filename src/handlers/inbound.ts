@@ -19,7 +19,11 @@ import {
   trialVerificationBlockedSubject,
 } from "../services/trialVerificationBlock.ts";
 import { isDomainBillingActive } from "./domains.ts";
-import { emailDomain, isDomainVerified, sendEmail } from "../services/resend.ts";
+import {
+  emailDomain,
+  isDomainVerified,
+  sendEmail,
+} from "../services/resend.ts";
 import { uploadFile } from "../services/storage.ts";
 import { deliverWithRetry } from "../services/webhookDelivery.ts";
 import type { InboundAttachment, InboundEmail } from "../types.ts";
@@ -29,6 +33,15 @@ const replayTtlMs = 10 * 60 * 1000;
 const maxRecipientsPerEvent = 10;
 const maxAttachmentsCount = 10;
 const maxTotalAttachmentBytes = 15 * 1024 * 1024;
+const logInboundSuppression = (
+  accountId: string,
+  reason:
+    | "mailbox_inactive"
+    | "daily_receive_limit"
+    | "monthly_receive_limit"
+    | "attachment_limit_exceeded"
+    | "missing_organization",
+): void => console.warn("[inbound] Message suppressed", { accountId, reason });
 
 const buildInboundMessageRecord = ({
   email,
@@ -106,54 +119,51 @@ export const resolveForwardTarget = (
   }
 };
 
-export const forwardInboundWith =
-  (sender: typeof sendEmail) =>
-  ({
-    accountAddress,
-    email,
-    target,
-  }: {
-    accountAddress: string;
-    email: InboundEmail;
-    target: string;
-  }): Promise<boolean> => {
-    const senderAddr = extractAddress(email.from);
-    const normalizedTarget = target.toLowerCase().trim();
-    const normalizedAccount = accountAddress.toLowerCase().trim();
-    const notifierAddr = `notifications@${emailDomain.toLowerCase()}`;
-    if (
-      !normalizedTarget ||
-      senderAddr === normalizedTarget ||
-      senderAddr === normalizedAccount ||
-      senderAddr === notifierAddr
-    ) {
-      return Promise.resolve(false);
-    }
-    const recipientsLine = email.to.join(", ");
-    const rawText = typeof email.text === "string" ? email.text : "";
-    const rawHtml = typeof email.html === "string" ? email.html : "";
-    const text = `From: ${email.from}\nTo: ${recipientsLine}\n\n${rawText}`;
-    const html = rawHtml
-      ? `<div style="font-family:sans-serif;font-size:12px;color:#555;border-bottom:1px solid #ddd;padding-bottom:8px;margin-bottom:12px"><strong>From:</strong> ${
-        escapeHtml(email.from)
-      }<br/><strong>To:</strong> ${
-        escapeHtml(recipientsLine)
-      }</div>${rawHtml}`
-      : undefined;
-    return sender({
-      from: `"${normalizedAccount} via AgentMail" <${notifierAddr}>`,
-      to: [normalizedTarget],
-      replyTo: email.from,
-      subject: email.subject || "(no subject)",
-      text,
-      ...(html ? { html } : {}),
-    })
-      .then(() => true)
-      .catch((err) => {
-        console.error("[inbound] Forward error:", err);
-        return false;
-      });
-  };
+export const forwardInboundWith = (sender: typeof sendEmail) =>
+({
+  accountAddress,
+  email,
+  target,
+}: {
+  accountAddress: string;
+  email: InboundEmail;
+  target: string;
+}): Promise<boolean> => {
+  const senderAddr = extractAddress(email.from);
+  const normalizedTarget = target.toLowerCase().trim();
+  const normalizedAccount = accountAddress.toLowerCase().trim();
+  const notifierAddr = `notifications@${emailDomain.toLowerCase()}`;
+  if (
+    !normalizedTarget ||
+    senderAddr === normalizedTarget ||
+    senderAddr === normalizedAccount ||
+    senderAddr === notifierAddr
+  ) {
+    return Promise.resolve(false);
+  }
+  const recipientsLine = email.to.join(", ");
+  const rawText = typeof email.text === "string" ? email.text : "";
+  const rawHtml = typeof email.html === "string" ? email.html : "";
+  const text = `From: ${email.from}\nTo: ${recipientsLine}\n\n${rawText}`;
+  const html = rawHtml
+    ? `<div style="font-family:sans-serif;font-size:12px;color:#555;border-bottom:1px solid #ddd;padding-bottom:8px;margin-bottom:12px"><strong>From:</strong> ${
+      escapeHtml(email.from)
+    }<br/><strong>To:</strong> ${escapeHtml(recipientsLine)}</div>${rawHtml}`
+    : undefined;
+  return sender({
+    from: `"${normalizedAccount} via AgentMail" <${notifierAddr}>`,
+    to: [normalizedTarget],
+    replyTo: email.from,
+    subject: email.subject || "(no subject)",
+    text,
+    ...(html ? { html } : {}),
+  })
+    .then(() => true)
+    .catch((err) => {
+      console.error("[inbound] Forward error:", err);
+      return false;
+    });
+};
 
 const forwardInboundEmail = forwardInboundWith(sendEmail);
 
@@ -585,7 +595,10 @@ export const deliverInboundToAccount = async ({
 > => {
   const orgRaw = account.organization;
   const org = Array.isArray(orgRaw) ? orgRaw[0] : orgRaw;
-  if (!org) return { delivered: false };
+  if (!org) {
+    logInboundSuppression(account.id, "missing_organization");
+    return { delivered: false };
+  }
 
   if (
     deduplicateByExternalId &&
@@ -609,6 +622,7 @@ export const deliverInboundToAccount = async ({
   const now = Date.now();
   const isExpired = Boolean(account.expiresAt && account.expiresAt < now);
   if (!isAdmin && (account.isFrozen || isExpired)) {
+    logInboundSuppression(account.id, "mailbox_inactive");
     return { delivered: false };
   }
 
@@ -624,6 +638,7 @@ export const deliverInboundToAccount = async ({
       todayUtc,
     );
     if (receivesToday >= limits.receivesPerDay) {
+      logInboundSuppression(account.id, "daily_receive_limit");
       notifyQuotaExceeded({
         orgId,
         accountAddress: account.address,
@@ -644,6 +659,7 @@ export const deliverInboundToAccount = async ({
       periodStart,
     );
     if (receivesThisMonth >= limits.receivesPerMonth) {
+      logInboundSuppression(account.id, "monthly_receive_limit");
       notifyQuotaExceeded({
         orgId,
         accountAddress: account.address,
@@ -685,6 +701,7 @@ export const deliverInboundToAccount = async ({
       0,
     );
     if (totalBytes > maxTotalAttachmentBytes) {
+      logInboundSuppression(account.id, "attachment_limit_exceeded");
       return { delivered: false, attachmentLimitExceeded: true };
     }
     await Promise.all(
