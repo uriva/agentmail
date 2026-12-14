@@ -459,6 +459,10 @@ const AccountsList = ({
   }, [orgId, userToken, usageRefreshKey]);
 
   const [newAddress, setNewAddress] = useState("");
+  const [newlyCreatedAddress, setNewlyCreatedAddress] = useState<string | null>(
+    null,
+  );
+  const [copiedAddressFor, setCopiedAddressFor] = useState<string | null>(null);
   const [selectedDomain, setSelectedDomain] = useState("theagentmail.net");
   const [newDisplayName, setNewDisplayName] = useState("");
   const [creating, setCreating] = useState(false);
@@ -478,6 +482,18 @@ const AccountsList = ({
     } catch (e: unknown) {
       setCreateError(e instanceof Error ? e.message : "Checkout failed");
       setTopupLoading(false);
+    }
+  };
+
+  const handleCopyAccountAddress = async (
+    accountId: string,
+    address: string,
+  ) => {
+    try {
+      await navigator.clipboard.writeText(address);
+      setCopiedAddressFor(accountId);
+      setTimeout(() => setCopiedAddressFor(null), 2000);
+    } catch {
     }
   };
 
@@ -545,6 +561,8 @@ const AccountsList = ({
         const err = await res.json();
         throw new Error(err.error || "Failed to create account");
       }
+      const { data: createdAccount } = await res.json();
+      setNewlyCreatedAddress(createdAccount.address);
       setNewAddress("");
       setNewDisplayName("");
       onAccountChanged?.();
@@ -924,6 +942,35 @@ const AccountsList = ({
                             )}
                         </div>
                       </div>
+                      {newlyCreatedAddress === account.address && (
+                        <div class="mt-3 p-3 bg-emerald-950/30 border border-emerald-800/70 rounded-lg space-y-2">
+                          <div class="text-emerald-300 text-sm font-medium">
+                            Your inbox is ready
+                          </div>
+                          <div class="flex items-center gap-2">
+                            <code class="flex-1 min-w-0 bg-slate-950/60 text-emerald-100 px-3 py-2 rounded font-mono text-xs break-all">
+                              {account.address}
+                            </code>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleCopyAccountAddress(
+                                  account.id,
+                                  account.address,
+                                )}
+                              class="px-2.5 py-1.5 bg-emerald-700 hover:bg-emerald-600 text-white text-xs rounded transition-colors flex-shrink-0"
+                            >
+                              {copiedAddressFor === account.id
+                                ? "Copied"
+                                : "Copy address"}
+                            </button>
+                          </div>
+                          <p class="text-xs text-slate-300">
+                            Send a normal email to this address, then open
+                            Messages to watch it arrive.
+                          </p>
+                        </div>
+                      )}
                       <div class="flex gap-4 text-sm">
                         <span class="text-slate-400">
                           <span class="text-purple-400 font-medium">
