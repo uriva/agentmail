@@ -1,7 +1,7 @@
 import { assert, assertEquals } from "@std/assert";
 import { db, id } from "../src/db.ts";
 import { createAccount } from "../src/handlers/accounts.ts";
-import { createAccountApiKey } from "../src/handlers/apiKeys.ts";
+import { createAccountApiKey, createApiKey } from "../src/handlers/apiKeys.ts";
 import { deliverInboundToAccount } from "../src/handlers/inbound.ts";
 import { setCaptureEventForTests } from "../src/services/posthog.ts";
 
@@ -65,11 +65,26 @@ Deno.test("mailbox and inbound analytics include only organization and mailbox i
     assertEquals(keyResponse.status, 200);
     const keyData = await keyResponse.json();
     apiKeyIds.push(keyData.data.id);
+    const orgKeyResponse = await createApiKey(
+      new Request("http://localhost/v1/api-keys", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ scope: "read" }),
+      }),
+      {},
+      orgId,
+    );
+    assertEquals(orgKeyResponse.status, 200);
+    const orgKeyData = await orgKeyResponse.json();
+    apiKeyIds.push(orgKeyData.data.id);
     assertEquals(
       events.filter((event) => event.event === "api_key_created").map((e) =>
         e.properties
       ),
-      [{ org_id: orgId, mailbox_id: mailboxId, scope: "read_write" }],
+      [
+        { org_id: orgId, mailbox_id: mailboxId, scope: "read_write" },
+        { org_id: orgId, scope: "read" },
+      ],
     );
 
     const account = {

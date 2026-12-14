@@ -1,7 +1,14 @@
 import type { ComponentChildren } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 import { useAuth, useQuery } from "./db.ts";
 import { AccountMessagesList } from "./AccountMessagesList.tsx";
+import {
+  closedApiKeyPanel,
+  panelAfterAutoCreate,
+  panelAfterCreate,
+  panelAfterToggle,
+} from "./apiKeyPanel.ts";
+import type { ApiKeyPanel } from "./apiKeyPanel.ts";
 import { CustomDomainsSection } from "./CustomDomainsSection.tsx";
 import { PhoneVerification } from "./PhoneVerification.tsx";
 
@@ -469,7 +476,9 @@ const AccountsList = ({
   const [createError, setCreateError] = useState<string | null>(null);
   const [sendingFor, setSendingFor] = useState<string | null>(null);
   const [webhookFor, setWebhookFor] = useState<string | null>(null);
-  const [apiKeyFor, setApiKeyFor] = useState<string | null>(null);
+  const [apiKeyPanel, setApiKeyPanel] = useState<ApiKeyPanel>(
+    closedApiKeyPanel,
+  );
   const [messagesFor, setMessagesFor] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -563,7 +572,7 @@ const AccountsList = ({
       }
       const { data: createdAccount } = await res.json();
       setNewlyCreatedAddress(createdAccount.address);
-      setApiKeyFor(createdAccount.id);
+      setApiKeyPanel(panelAfterCreate(createdAccount.id));
       setNewAddress("");
       setNewDisplayName("");
       onAccountChanged?.();
@@ -900,12 +909,14 @@ const AccountsList = ({
                           </button>
                           <button
                             onClick={() =>
-                              setApiKeyFor(
-                                apiKeyFor === account.id ? null : account.id,
+                              setApiKeyPanel((panel) =>
+                                panelAfterToggle(account.id, panel)
                               )}
                             class="text-xs px-2 py-1 bg-slate-700 hover:bg-slate-600 text-white rounded transition-colors"
                           >
-                            {apiKeyFor === account.id ? "Cancel" : "API Key"}
+                            {apiKeyPanel.openFor === account.id
+                              ? "Cancel"
+                              : "API Key"}
                           </button>
                           {confirmDeleteId === account.id
                             ? (
@@ -999,13 +1010,15 @@ const AccountsList = ({
                         orgId={orgId}
                       />
                     )}
-                    {apiKeyFor === account.id && (
+                    {apiKeyPanel.openFor === account.id && (
                       <AccountApiKey
                         accountId={account.id}
                         accountAddress={account.address}
                         userToken={userToken}
                         orgId={orgId}
-                        autoCreate={newlyCreatedAddress === account.address}
+                        autoCreate={apiKeyPanel.autoCreateFor === account.id}
+                        onAutoCreateStarted={() =>
+                          setApiKeyPanel(panelAfterAutoCreate)}
                       />
                     )}
                     {messagesFor === account.id && (
@@ -1167,13 +1180,15 @@ const AccountApiKey = ({
   accountAddress,
   userToken,
   orgId,
-  autoCreate = false,
+  autoCreate,
+  onAutoCreateStarted,
 }: {
   accountId: string;
   accountAddress: string;
   userToken: string;
   orgId: string;
-  autoCreate?: boolean;
+  autoCreate: boolean;
+  onAutoCreateStarted: () => void;
 }) => {
   const { isLoading, data } = useQuery({
     apiKeys: {
@@ -1194,7 +1209,7 @@ const AccountApiKey = ({
   const [copied, setCopied] = useState(false);
   const [copiedPrompt, setCopiedPrompt] = useState(false);
   const [copiedMcp, setCopiedMcp] = useState(false);
-  const autoCreateStarted = useRef(false);
+  const [startedAsAutoCreate] = useState(autoCreate);
 
   const handleCreate = async () => {
     setCreating(true);
@@ -1228,8 +1243,8 @@ const AccountApiKey = ({
   };
 
   useEffect(() => {
-    if (!autoCreate || autoCreateStarted.current) return;
-    autoCreateStarted.current = true;
+    if (!autoCreate) return;
+    onAutoCreateStarted();
     handleCreate();
   }, [autoCreate]);
 
@@ -1286,7 +1301,7 @@ const AccountApiKey = ({
       <div class="text-xs text-slate-400 font-medium uppercase tracking-wider">
         API Key
       </div>
-      {autoCreate && creating && !createdKey && (
+      {startedAsAutoCreate && creating && !createdKey && (
         <div class="text-sm text-slate-300">
           Creating a read &amp; send key for your new inbox...
         </div>
