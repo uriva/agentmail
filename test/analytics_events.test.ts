@@ -1,6 +1,7 @@
 import { assert, assertEquals } from "@std/assert";
 import { db, id } from "../src/db.ts";
 import { createAccount } from "../src/handlers/accounts.ts";
+import { createAccountApiKey } from "../src/handlers/apiKeys.ts";
 import { deliverInboundToAccount } from "../src/handlers/inbound.ts";
 import { setCaptureEventForTests } from "../src/services/posthog.ts";
 
@@ -19,6 +20,7 @@ Deno.test("mailbox and inbound analytics include only organization and mailbox i
   const trialMailboxId = id();
   const trialMessageId = id();
   const mailboxIds: string[] = [];
+  const apiKeyIds: string[] = [];
   setCaptureEventForTests((distinctId, event, properties) => {
     events.push({ distinctId, event, properties });
   });
@@ -49,6 +51,25 @@ Deno.test("mailbox and inbound analytics include only organization and mailbox i
     assertEquals(
       events.find((event) => event.event === "mailbox_created")?.properties,
       expectedProperties,
+    );
+
+    const keyResponse = await createAccountApiKey(
+      new Request(`http://localhost/v1/accounts/${mailboxId}/api-keys`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ scope: "read_write" }),
+      }),
+      { accountId: mailboxId },
+      orgId,
+    );
+    assertEquals(keyResponse.status, 200);
+    const keyData = await keyResponse.json();
+    apiKeyIds.push(keyData.data.id);
+    assertEquals(
+      events.filter((event) => event.event === "api_key_created").map((e) =>
+        e.properties
+      ),
+      [{ org_id: orgId, mailbox_id: mailboxId, scope: "read_write" }],
     );
 
     const account = {
@@ -151,6 +172,7 @@ Deno.test("mailbox and inbound analytics include only organization and mailbox i
     const messages = messageResults.flatMap((result) => result.messages);
     await db.transact([
       ...messages.map((message) => db.tx.messages[message.id]!.delete()),
+      ...apiKeyIds.map((apiKeyId) => db.tx.apiKeys[apiKeyId]!.delete()),
       ...mailboxIds.map((mailboxId) => db.tx.accounts[mailboxId]!.delete()),
       db.tx.organizations[orgId]!.delete(),
       db.tx.organizations[trialOrgId]!.delete(),

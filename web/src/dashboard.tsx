@@ -1,5 +1,5 @@
 import type { ComponentChildren } from "preact";
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { useAuth, useQuery } from "./db.ts";
 import { AccountMessagesList } from "./AccountMessagesList.tsx";
 import { CustomDomainsSection } from "./CustomDomainsSection.tsx";
@@ -563,6 +563,7 @@ const AccountsList = ({
       }
       const { data: createdAccount } = await res.json();
       setNewlyCreatedAddress(createdAccount.address);
+      setApiKeyFor(createdAccount.id);
       setNewAddress("");
       setNewDisplayName("");
       onAccountChanged?.();
@@ -1004,6 +1005,7 @@ const AccountsList = ({
                         accountAddress={account.address}
                         userToken={userToken}
                         orgId={orgId}
+                        autoCreate={newlyCreatedAddress === account.address}
                       />
                     )}
                     {messagesFor === account.id && (
@@ -1165,11 +1167,13 @@ const AccountApiKey = ({
   accountAddress,
   userToken,
   orgId,
+  autoCreate = false,
 }: {
   accountId: string;
   accountAddress: string;
   userToken: string;
   orgId: string;
+  autoCreate?: boolean;
 }) => {
   const { isLoading, data } = useQuery({
     apiKeys: {
@@ -1190,6 +1194,7 @@ const AccountApiKey = ({
   const [copied, setCopied] = useState(false);
   const [copiedPrompt, setCopiedPrompt] = useState(false);
   const [copiedMcp, setCopiedMcp] = useState(false);
+  const autoCreateStarted = useRef(false);
 
   const handleCreate = async () => {
     setCreating(true);
@@ -1221,6 +1226,12 @@ const AccountApiKey = ({
       setCreating(false);
     }
   };
+
+  useEffect(() => {
+    if (!autoCreate || autoCreateStarted.current) return;
+    autoCreateStarted.current = true;
+    handleCreate();
+  }, [autoCreate]);
 
   const handleDelete = async (apiKeyId: string) => {
     setDeletingId(apiKeyId);
@@ -1275,6 +1286,11 @@ const AccountApiKey = ({
       <div class="text-xs text-slate-400 font-medium uppercase tracking-wider">
         API Key
       </div>
+      {autoCreate && creating && !createdKey && (
+        <div class="text-sm text-slate-300">
+          Creating a read &amp; send key for your new inbox...
+        </div>
+      )}
 
       {createdKey && (
         <div class="p-3 bg-emerald-900/30 border border-emerald-700 rounded-lg space-y-2.5">
