@@ -63,8 +63,12 @@ export const SelfHost = () => {
         <p class="text-slate-400 text-sm leading-relaxed">
           Set <code class="text-white">EMAIL_DOMAIN</code> in{" "}
           <code class="text-white">.env</code> and point your Resend inbound
-          webhook to <code class="text-white">POST /inbound</code>. Full
-          environment variable list is in{" "}
+          webhook to <code class="text-white">POST /inbound</code>. Customer
+          webhooks send <code class="text-white">email.received</code> for
+          delivered mail and a content-free{" "}
+          <code class="text-white">email.blocked</code>{" "}
+          notice for trial verification emails. Full environment variable list
+          is in{" "}
           <a
             href="https://github.com/uriva/agentmail#self-hosting-setup"
             target="_blank"

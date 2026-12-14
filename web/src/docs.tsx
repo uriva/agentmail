@@ -563,7 +563,9 @@ const Docs = () => (
       <div class="text-slate-400 text-sm mb-6">
         <p>
           Register a webhook URL to get notified when your account receives
-          email. We'll POST to your URL within seconds of delivery.
+          email. Delivered messages send an email.received event; blocked free
+          trial verification emails send a content-free email.blocked event with
+          the mailbox, reason, and unlock path.
         </p>
       </div>
 
@@ -641,6 +643,28 @@ const Docs = () => (
         "size": 12345
       }
     ]
+  },
+  "timestamp": 1709137000000
+}`}
+        />
+        <p class="text-slate-400 text-sm mt-5 mb-3">
+          A trial verification email is not delivered. Instead, the webhook
+          receives this content-free event with the mailbox and the $5 unlock
+          path; it never includes the blocked email's sender, subject, or body.
+        </p>
+        <CodeBlock
+          lang="json"
+          code={`{
+  "event": "email.blocked",
+  "data": {
+    "id": "msg_123",
+    "account_id": "abc123",
+    "account_address": "my-agent@theagentmail.net",
+    "reason": "trial_verification",
+    "mailbox": "my-agent@theagentmail.net",
+    "message": "This verification email was blocked because free trial mailboxes do not receive signup, OTP, or account activation emails.",
+    "unlockUrl": "https://theagentmail.net/app",
+    "nextStep": "Add a one-time $5 prepaid balance, then click Resend in your app."
   },
   "timestamp": 1709137000000
 }`}

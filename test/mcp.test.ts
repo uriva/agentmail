@@ -31,6 +31,7 @@ Deno.test("POST /mcp supports Streamable HTTP MCP initialize, tools/list, tools/
   const acc1Id = id();
   const acc2Id = id();
   const msgId = id();
+  const blockedMsgId = id();
   const orgKey = `am_org_${id()}`;
   const acc1Key = `am_acc_${id()}`;
   const now = Date.now();
@@ -81,6 +82,19 @@ Deno.test("POST /mcp supports Streamable HTTP MCP initialize, tools/list, tools/
         direction: "inbound",
         status: "received",
         timestamp: now,
+      })
+      .link({ account: acc1Id }),
+    db.tx.messages[blockedMsgId]!
+      .update({
+        from: "support@example.test",
+        to: [`mcp1-${acc1Id}@theagentmail.net`],
+        subject: "[Verification email blocked on free trial]",
+        bodyText:
+          "Verification, OTP, and account activation emails are blocked on free trial mailboxes. Keep this mailbox, add a one-time $5 prepaid balance at https://theagentmail.net/app, then click Resend in your app.",
+        bodyHtml: "",
+        direction: "inbound",
+        status: "blocked",
+        timestamp: now + 1,
       })
       .link({ account: acc1Id }),
   ]);
@@ -202,6 +216,54 @@ Deno.test("POST /mcp supports Streamable HTTP MCP initialize, tools/list, tools/
   assert(orgTools.includes("create_webhook"));
   assert(orgTools.includes("delete_webhook"));
 
+  const restListRes = await handleRequest(
+    new Request("https://api.theagentmail.net/v1/messages", {
+      headers: { Authorization: `Bearer ${acc1Key}` },
+    }),
+  );
+  assertEquals(restListRes.status, 200);
+  const restListJson = await restListRes.json();
+  const blockedFromList = restListJson.data.find(
+    (message: { id: string }) => message.id === blockedMsgId,
+  );
+  assertEquals(blockedFromList.status, "blocked");
+  assertEquals(blockedFromList.blocked.reason, "trial_verification");
+  assertEquals(
+    blockedFromList.blocked.mailbox,
+    `mcp1-${acc1Id}@theagentmail.net`,
+  );
+  assertEquals(
+    blockedFromList.blocked.unlockUrl,
+    "https://theagentmail.net/app",
+  );
+  assertEquals(
+    blockedFromList.blocked.nextStep,
+    "Add a one-time $5 prepaid balance, then click Resend in your app.",
+  );
+  assertEquals("bodyText" in blockedFromList, false);
+
+  const restGetRes = await handleRequest(
+    new Request(`https://api.theagentmail.net/v1/messages/${blockedMsgId}`, {
+      headers: { Authorization: `Bearer ${acc1Key}` },
+    }),
+  );
+  assertEquals(restGetRes.status, 200);
+  const restGetJson = await restGetRes.json();
+  assertEquals(restGetJson.data.status, "blocked");
+  assertEquals(
+    restGetJson.data.blocked.mailbox,
+    blockedFromList.blocked.mailbox,
+  );
+  assertEquals(
+    restGetJson.data.blocked.unlockUrl,
+    blockedFromList.blocked.unlockUrl,
+  );
+  assertEquals(
+    restGetJson.data.bodyText.includes("$5 prepaid balance"),
+    true,
+  );
+  assertEquals(restGetJson.data.bodyText.includes("123456"), false);
+
   const listMsgRes = await mcpPost(acc1Key, {
     jsonrpc: "2.0",
     id: 4,
@@ -211,6 +273,42 @@ Deno.test("POST /mcp supports Streamable HTTP MCP initialize, tools/list, tools/
   const listMsgJson = await listMsgRes.json();
   assertEquals(listMsgJson.result.isError, false);
   assert(listMsgJson.result.content[0].text.includes("OTP 123456"));
+  const mcpListData = JSON.parse(listMsgJson.result.content[0].text);
+  const blockedFromMcpList = mcpListData.data.find(
+    (message: { id: string }) => message.id === blockedMsgId,
+  );
+  assertEquals(blockedFromMcpList.blocked.reason, "trial_verification");
+  assertEquals(
+    blockedFromMcpList.blocked.mailbox,
+    `mcp1-${acc1Id}@theagentmail.net`,
+  );
+  assertEquals(
+    blockedFromMcpList.blocked.unlockUrl,
+    "https://theagentmail.net/app",
+  );
+  assertEquals("bodyText" in blockedFromMcpList, false);
+
+  const getMsgRes = await mcpPost(acc1Key, {
+    jsonrpc: "2.0",
+    id: 41,
+    method: "tools/call",
+    params: {
+      name: "get_message",
+      arguments: { messageId: blockedMsgId },
+    },
+  });
+  const getMsgJson = await getMsgRes.json();
+  const mcpGetData = JSON.parse(getMsgJson.result.content[0].text);
+  assertEquals(mcpGetData.data.status, "blocked");
+  assertEquals(mcpGetData.data.blocked.reason, "trial_verification");
+  assertEquals(
+    mcpGetData.data.blocked.mailbox,
+    blockedFromMcpList.blocked.mailbox,
+  );
+  assertEquals(
+    mcpGetData.data.blocked.unlockUrl,
+    "https://theagentmail.net/app",
+  );
 
   const crossAccRes = await mcpPost(acc1Key, {
     jsonrpc: "2.0",

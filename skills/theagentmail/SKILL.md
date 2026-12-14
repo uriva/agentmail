@@ -95,7 +95,7 @@ curl -X POST https://api.theagentmail.net/v1/webhooks \
   -d '{"url": "https://your-agent.example.com/inbox"}'
 ```
 
-Verify deliveries using `X-AgentMail-Signature-256` (`v1=<hex>` HMAC-SHA256 of `${X-AgentMail-Timestamp}.${rawBody}`) and reject timestamps older than 5 minutes. Failed deliveries retry up to 3 times with exponential backoff (1s, 2s, 4s; 10s per-attempt timeout); poll `GET /v1/messages` if you need strict ordering or reconciliation.
+Deliveries include `email.received` for delivered messages and a content-free `email.blocked` notice for trial verification emails, with the mailbox, reason, and $5 unlock path. The blocked event never includes the sender, subject, or email body. Verify deliveries using `X-AgentMail-Signature-256` (`v1=<hex>` HMAC-SHA256 of `${X-AgentMail-Timestamp}.${rawBody}`) and reject timestamps older than 5 minutes. Failed deliveries retry up to 3 times with exponential backoff (1s, 2s, 4s; 10s per-attempt timeout); poll `GET /v1/messages` if you need strict ordering or reconciliation.
 
 ## Pricing & Quotas
 - **Free Trial:** 1 mailbox free for 30 days after phone verification (20 sends/day, 50 receives/day; signup/OTP emails unlock with a $5 prepaid deposit).

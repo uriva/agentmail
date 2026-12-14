@@ -119,7 +119,7 @@ curl -X POST https://api.theagentmail.net/v1/webhooks \
   -d '{"url": "https://your-agent.example.com/inbox"}'
 ```
 
-Webhook deliveries POST JSON `{ "event": "email.received", "data": { "id", "account_id", "account_address", "from", "to", "cc", "subject", "text", "html", "messageId", "inReplyTo", "references", "attachments" }, "timestamp" }` signed with:
+Webhook deliveries POST signed JSON for `email.received` (delivered email content) and `email.blocked` (trial verification block only; includes `id`, `account_id`, `account_address`, `reason: "trial_verification"`, `mailbox`, `message`, `unlockUrl`, and `nextStep`, but no sender, subject, or email body). Both use the same timestamp-bound signature headers:
 - `X-AgentMail-Signature-256`: `v1=<hex>` HMAC-SHA256 of `${timestamp}.${rawBody}` using your webhook `secret`.
 - `X-AgentMail-Timestamp`: millisecond epoch timestamp (reject if older than 5 minutes).
 - Retries: up to 3 automatic retries with exponential backoff (1s, 2s, 4s; 10s per-attempt timeout). Poll `GET /v1/messages` if you need strict ordering or reconciliation.

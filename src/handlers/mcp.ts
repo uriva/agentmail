@@ -377,7 +377,8 @@ const buildToolList = (
   {
     name: "list_webhooks",
     title: "List Webhooks",
-    description: "List inbound email webhook subscriptions for the mailbox.",
+    description:
+      "List inbound webhook subscriptions for delivered email and trial verification block notices.",
     inputSchema: {
       type: "object",
       properties: { ...accountIdProp(scoped) },
@@ -398,7 +399,7 @@ const buildToolList = (
         name: "create_webhook",
         title: "Create Inbound Webhook",
         description:
-          "Register an HTTPS webhook URL for real-time email.received events (org-scoped key required to prevent prompt-injected inbox forwarding).",
+          "Register an HTTPS webhook URL for delivered email and content-free trial verification block notices (org-scoped key required to prevent prompt-injected inbox forwarding).",
         inputSchema: {
           type: "object",
           properties: {
