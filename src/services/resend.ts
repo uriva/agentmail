@@ -288,7 +288,9 @@ const verifyResendDomain = (domainId: string): Promise<void> =>
 const deleteResendDomain = (domainId: string): Promise<void> =>
   activeDomainTransportRef.current.remove(domainId);
 
-const sendEmail = async (params: SendEmailParams): Promise<unknown> => {
+const sendEmailViaResend = async (
+  params: SendEmailParams,
+): Promise<unknown> => {
   if (useMockResend()) {
     if (isMockMode()) {
       console.log(
@@ -341,6 +343,21 @@ const sendEmail = async (params: SendEmailParams): Promise<unknown> => {
   return res.json();
 };
 
+type EmailTransport = (params: SendEmailParams) => Promise<unknown>;
+
+const activeEmailTransportRef: { current: EmailTransport } = {
+  current: sendEmailViaResend,
+};
+
+const setResendEmailTransportForTests = (
+  transport: EmailTransport | null,
+): void => {
+  activeEmailTransportRef.current = transport ?? sendEmailViaResend;
+};
+
+const sendEmail = (params: SendEmailParams): Promise<unknown> =>
+  activeEmailTransportRef.current(params);
+
 export {
   createResendDomain,
   deleteResendDomain,
@@ -349,6 +366,7 @@ export {
   isDomainVerified,
   sendEmail,
   setResendDomainTransportForTests,
+  setResendEmailTransportForTests,
   verifyResendDomain,
 };
 export type { ResendDomainResult, ResendDomainTransport, SendEmailParams };
