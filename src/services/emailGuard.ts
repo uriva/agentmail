@@ -53,7 +53,7 @@ const shouldScanOutboundContent = (
 const verificationPatterns: readonly RegExp[] = [
   /\b(verification|verify|confirm|confirmation|activation|activate)\b.{0,30}\b(code|email|account|link)\b/i,
   /\b(code|link)\b.{0,10}\b(verify|confirm|activate|sign[- ]?in|log[- ]?in|reset)\b/i,
-  /\b(one[- ]?time( \w+)? (code|passcode|password|pin|link)|otp|2fa|two[- ]?factor|passcode|magic[- ]?link|security code|login code|sign[- ]?in code|reset your password|confirm your sign[- ]?up)\b/i,
+  /\b(one(?:-|\s+)?time(?:\s+\w+)?\s+(code|passcode|password|pin|link)|otp|2fa|two[- ]?factor|passcode|magic[- ]?link|security code|login code|sign[- ]?in code|reset your password|confirm your sign[- ]?up)\b/i,
   /\bactivate your\b.{0,40}\baccount\b/i,
   /\b(verify|confirm) your\b.{0,40}\b(email|account)\b/i,
 ];
