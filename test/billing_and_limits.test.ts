@@ -1090,6 +1090,63 @@ Deno.test("Billing & account expiration flow", async (t) => {
     },
   );
 
+  await t.step(
+    "Pre-expiry warning retries after an email failure",
+    async () => {
+      const warningAccountId = id();
+      const originalFetch = globalThis.fetch;
+      const originalResendApiKey = Deno.env.get("RESEND_API_KEY");
+      const expiresAt = Date.now() + 2 * 24 * 60 * 60 * 1000;
+      await db.transact([
+        db.tx.organizations[testOrgId]!.update({ balance: 0 }),
+        db.tx.accounts[warningAccountId]!.update({
+          address: `warning-${warningAccountId}@theagentmail.net`,
+          createdAt: Date.now(),
+          expiresAt,
+          isFrozen: false,
+          warningEmailSentAt: 0,
+        }),
+        db.tx.accounts[warningAccountId]!.link({ organization: testOrgId }),
+      ]);
+      Deno.env.set("RESEND_API_KEY", "synthetic-test-key");
+
+      try {
+        globalThis.fetch = () =>
+          Promise.resolve(new Response("Synthetic failure", { status: 500 }));
+        await runBillingRenewalCheck();
+        const { accounts: failedAccounts } = await db.query({
+          accounts: { $: { where: { id: warningAccountId } } },
+        });
+        assertEquals(failedAccounts[0].warningEmailSentAt, 0);
+
+        globalThis.fetch = () =>
+          Promise.resolve(
+            new Response(JSON.stringify({ id: "synthetic-email" }), {
+              status: 200,
+              headers: { "Content-Type": "application/json" },
+            }),
+          );
+        await runBillingRenewalCheck();
+        const { accounts: sentAccounts } = await db.query({
+          accounts: { $: { where: { id: warningAccountId } } },
+        });
+        assertEquals(
+          sentAccounts[0].warningEmailSentAt! >=
+            expiresAt - 3 * 24 * 60 * 60 * 1000,
+          true,
+        );
+        assertEquals(sentAccounts[0].warningEmailSentAt! < expiresAt, true);
+      } finally {
+        globalThis.fetch = originalFetch;
+        if (originalResendApiKey) {
+          Deno.env.set("RESEND_API_KEY", originalResendApiKey);
+        } else {
+          Deno.env.delete("RESEND_API_KEY");
+        }
+      }
+    },
+  );
+
   // Cleanup test entities
   const { accounts: orgAccounts } = await db.query({
     accounts: { $: { where: { "organization.id": testOrgId } } },
