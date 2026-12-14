@@ -1,4 +1,4 @@
-import { useState } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 
 // @ts-ignore: Vite injects import.meta.env at build time
 const API_BASE: string = import.meta.env.VITE_API_BASE_URL ?? "";
@@ -16,6 +16,16 @@ export const PhoneVerification = ({
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [skippingWithDeposit, setSkippingWithDeposit] = useState(false);
+  const [checkoutCancelled, setCheckoutCancelled] = useState(
+    () => new URLSearchParams(window.location.search).get("checkout") ===
+      "cancelled",
+  );
+
+  useEffect(() => {
+    if (checkoutCancelled) {
+      window.history.replaceState({}, "", window.location.pathname);
+    }
+  }, []);
 
   const startSkipPhoneDeposit = async () => {
     setSkippingWithDeposit(true);
@@ -121,6 +131,19 @@ export const PhoneVerification = ({
           spam-free and deliverable for every agent. Never used for marketing or
           shared.
         </div>
+
+        {checkoutCancelled && (
+          <div class="mb-4 p-3 bg-slate-900/70 border border-slate-700 rounded-lg text-slate-300 text-sm flex items-center justify-between gap-3">
+            <span>Checkout cancelled — no charge was made.</span>
+            <button
+              type="button"
+              onClick={() => setCheckoutCancelled(false)}
+              class="text-slate-400 hover:text-white flex-shrink-0"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
 
         {error && (
           <div class="mb-4 p-3 bg-red-900/30 border border-red-700 rounded-lg text-red-300 text-sm">
