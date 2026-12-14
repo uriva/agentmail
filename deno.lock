@@ -19,7 +19,7 @@
     "npm:@preact/preset-vite@2.10.2": "2.10.2_@babel+core@7.29.0_vite@7.3.1__picomatch@4.0.3_preact@10.26.7",
     "npm:@preact/signals@2.1.1": "2.1.1_preact@10.26.7",
     "npm:@tailwindcss/vite@4.2.1": "4.2.1_vite@7.3.1__picomatch@4.0.3",
-    "npm:@uriv/chaff@~0.4.25": "0.4.25",
+    "npm:@uriv/chaff@~0.4.26": "0.4.48",
     "npm:instant-cli@*": "0.22.142_acorn@8.16.0",
     "npm:posthog-js@^1.458.0": "1.458.0",
     "npm:preact-iso@2.9.1": "2.9.1_preact@10.26.7",
@@ -1004,8 +1004,8 @@
     "@types/trusted-types@2.0.7": {
       "integrity": "sha512-ScaPdn1dQczgbl0QFTeTOmVHFULt394XJgOQNoyVhZ6r2vLnMLJfBPd53SB52T/3G36VI1/g2MZaX0cwDuXsfw=="
     },
-    "@uriv/chaff@0.4.25": {
-      "integrity": "sha512-7qQCcsWoZMgq2hBjtDcFAhvIs3nIekQ8DIF07b0E2LB/cm0pDBbG5ZJC+ms4AM3ayZqG9ekpt8ZUvhtk//xbPA==",
+    "@uriv/chaff@0.4.48": {
+      "integrity": "sha512-dl3359ElWMVuyPq17vLAm3OElJVw3q8Qd9arSbIkIjwUtGTKKxUN+48YB90hD5sqgqxI1sm9mC7di8s2KfSDPw==",
       "dependencies": [
         "@anthropic-ai/sdk",
         "@google/genai",
@@ -2249,7 +2249,7 @@
       "npm:@preact/preset-vite@2.10.2",
       "npm:@preact/signals@2.1.1",
       "npm:@tailwindcss/vite@4.2.1",
-      "npm:@uriv/chaff@~0.4.25",
+      "npm:@uriv/chaff@~0.4.26",
       "npm:posthog-js@^1.458.0",
       "npm:preact-iso@2.9.1",
       "npm:preact@10.26.7",
