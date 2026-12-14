@@ -281,7 +281,7 @@ const Landing = () => {
             {
               n: "03",
               t: "Receive in realtime",
-              d: "Webhooks fire the moment mail lands. OTPs included.",
+              d: "Webhooks fire the moment mail lands. Verification codes arrive too, once you add a $5 deposit.",
               code: webhookExample,
               lang: "json",
             },
