@@ -2,6 +2,7 @@ import { assertEquals } from "@std/assert";
 import { db, id } from "../src/db.ts";
 import { hmacSha256Hex } from "../src/security.ts";
 import { runBillingRenewalCheck } from "../src/services/billingCron.ts";
+import { setResendEmailTransportForTests } from "../src/services/resend.ts";
 import { createAccount } from "../src/handlers/accounts.ts";
 import { sendMessage } from "../src/handlers/messages.ts";
 import {
@@ -1091,12 +1092,26 @@ Deno.test("Billing & account expiration flow", async (t) => {
   );
 
   await t.step(
-    "Pre-expiry warning retries after an email failure",
+    "Expiry warnings retry after an email provider failure",
     async () => {
+      const provider = { accepting: false };
+      const deliveredSubjects: string[] = [];
+      setResendEmailTransportForTests((params) => {
+        if (!provider.accepting) {
+          return Promise.reject({
+            status: 502,
+            error: "Email delivery provider error",
+            code: "EMAIL_PROVIDER_ERROR",
+          });
+        }
+        deliveredSubjects.push(params.subject);
+        return Promise.resolve({ id: "synthetic-email" });
+      });
+      const dayMs = 24 * 60 * 60 * 1000;
       const warningAccountId = id();
-      const originalFetch = globalThis.fetch;
-      const originalResendApiKey = Deno.env.get("RESEND_API_KEY");
-      const expiresAt = Date.now() + 2 * 24 * 60 * 60 * 1000;
+      const warningDomainId = id();
+      const domainName = `warning-${warningDomainId}.example.com`;
+      const expiresAt = Date.now() + 2 * dayMs;
       await db.transact([
         db.tx.organizations[testOrgId]!.update({ balance: 0 }),
         db.tx.accounts[warningAccountId]!.update({
@@ -1107,42 +1122,54 @@ Deno.test("Billing & account expiration flow", async (t) => {
           warningEmailSentAt: 0,
         }),
         db.tx.accounts[warningAccountId]!.link({ organization: testOrgId }),
+        db.tx.domains[warningDomainId]!.update({
+          name: domainName,
+          resendDomainId: `re_dom_${warningDomainId}`,
+          status: "verified",
+          createdAt: Date.now(),
+          expiresAt,
+          isFrozen: false,
+          warningEmailSentAt: 0,
+        }),
+        db.tx.domains[warningDomainId]!.link({ organization: testOrgId }),
       ]);
-      Deno.env.set("RESEND_API_KEY", "synthetic-test-key");
 
       try {
-        globalThis.fetch = () =>
-          Promise.resolve(new Response("Synthetic failure", { status: 500 }));
         await runBillingRenewalCheck();
         const { accounts: failedAccounts } = await db.query({
           accounts: { $: { where: { id: warningAccountId } } },
         });
+        const { domains: failedDomains } = await db.query({
+          domains: { $: { where: { id: warningDomainId } } },
+        });
         assertEquals(failedAccounts[0].warningEmailSentAt, 0);
+        assertEquals(failedDomains[0].warningEmailSentAt, 0);
 
-        globalThis.fetch = () =>
-          Promise.resolve(
-            new Response(JSON.stringify({ id: "synthetic-email" }), {
-              status: 200,
-              headers: { "Content-Type": "application/json" },
-            }),
-          );
+        provider.accepting = true;
         await runBillingRenewalCheck();
         const { accounts: sentAccounts } = await db.query({
           accounts: { $: { where: { id: warningAccountId } } },
         });
+        const { domains: sentDomains } = await db.query({
+          domains: { $: { where: { id: warningDomainId } } },
+        });
         assertEquals(
-          sentAccounts[0].warningEmailSentAt! >=
-            expiresAt - 3 * 24 * 60 * 60 * 1000,
+          sentAccounts[0].warningEmailSentAt! >= expiresAt - 3 * dayMs,
           true,
         );
         assertEquals(sentAccounts[0].warningEmailSentAt! < expiresAt, true);
+        assertEquals(
+          sentDomains[0].warningEmailSentAt! >= expiresAt - 3 * dayMs,
+          true,
+        );
+        assertEquals(sentDomains[0].warningEmailSentAt! < expiresAt, true);
+        assertEquals(
+          deliveredSubjects.some((subject) => subject.includes(domainName)),
+          true,
+        );
       } finally {
-        globalThis.fetch = originalFetch;
-        if (originalResendApiKey) {
-          Deno.env.set("RESEND_API_KEY", originalResendApiKey);
-        } else {
-          Deno.env.delete("RESEND_API_KEY");
-        }
+        setResendEmailTransportForTests(null);
+        await db.transact([db.tx.domains[warningDomainId]!.delete()]);
       }
     },
   );

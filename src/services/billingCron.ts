@@ -114,9 +114,6 @@ The AgentMail Team`,
   ) {
     const lastWarning = domain.warningEmailSentAt ?? 0;
     if (now - lastWarning > threeDaysMs && billingEmail) {
-      await db.transact([
-        db.tx.domains[domain.id]!.update({ warningEmailSentAt: now }),
-      ]);
       const daysLeft = Math.max(
         1,
         Math.ceil((expiresAt - now) / (24 * 60 * 60 * 1000)),
@@ -139,7 +136,11 @@ https://theagentmail.net/app
 
 Thanks,
 The AgentMail Team`,
-      }).catch((err) =>
+      }).then(() =>
+        db.transact([
+          db.tx.domains[domain.id]!.update({ warningEmailSentAt: now }),
+        ])
+      ).catch((err) =>
         console.error("[billingCron] Failed to send domain warning email:", err)
       );
     }
