@@ -498,6 +498,13 @@ const AccountsList = ({
     accountId: string,
     address: string,
   ) => {
+    import("posthog-js").then(({ posthog }) => {
+      posthog.capture("inbox_address_copied", {
+        org_id: orgId,
+        mailbox_id: accountId,
+        source: "ready_panel",
+      });
+    });
     try {
       await navigator.clipboard.writeText(address);
       setCopiedAddressFor(accountId);

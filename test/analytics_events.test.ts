@@ -171,6 +171,20 @@ Deno.test("mailbox and inbound analytics include only organization and mailbox i
     assert(dashboardSource.includes('posthog.capture("blocked_email_opened"'));
     assert(dashboardSource.includes("org_id: orgId"));
     assert(dashboardSource.includes("mailbox_id: accountId"));
+    const dashboardPageSource = await Deno.readTextFile(
+      "web/src/dashboard.tsx",
+    );
+    assert(
+      dashboardPageSource.includes('posthog.capture("inbox_address_copied"'),
+    );
+    assert(dashboardPageSource.includes('source: "ready_panel"'));
+    assert(dashboardSource.includes('posthog.capture("inbox_address_copied"'));
+    assert(dashboardSource.includes('source: "empty_messages"'));
+    assert(
+      dashboardSource.includes(
+        'posthog.capture("empty_messages_guidance_shown"',
+      ),
+    );
   } finally {
     setCaptureEventForTests();
     const messageResults = await Promise.all(
