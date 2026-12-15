@@ -1,4 +1,4 @@
-import { useState } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 import { useInfiniteQuery } from "./db.ts";
 import { buildEmailIframeSrcDoc } from "./sanitizeHtml.ts";
 
@@ -48,6 +48,13 @@ export const AccountMessagesList = ({
   const [copiedAddress, setCopiedAddress] = useState(false);
 
   const handleCopyAddress = async () => {
+    import("posthog-js").then(({ posthog }) => {
+      posthog.capture("inbox_address_copied", {
+        org_id: orgId,
+        mailbox_id: accountId,
+        source: "empty_messages",
+      });
+    });
     try {
       await navigator.clipboard.writeText(accountAddress);
       setCopiedAddress(true);
@@ -78,6 +85,19 @@ export const AccountMessagesList = ({
         },
       },
     });
+
+  const showsEmptyGuidance = !error && !(isLoading && !data) &&
+    (data?.messages || []).length === 0;
+  useEffect(() => {
+    if (showsEmptyGuidance) {
+      import("posthog-js").then(({ posthog }) => {
+        posthog.capture("empty_messages_guidance_shown", {
+          org_id: orgId,
+          mailbox_id: accountId,
+        });
+      });
+    }
+  }, [showsEmptyGuidance]);
 
   if (isLoading && !data) {
     return (
