@@ -81,14 +81,19 @@ export const CustomDomainsSection = ({
   userToken,
   isAdmin,
   onTopup,
+  onCreateMailbox,
 }: {
   orgId: string;
   userToken: string;
   isAdmin?: boolean;
   onTopup?: () => void;
+  onCreateMailbox: (domainName: string) => void;
 }) => {
   const { isLoading, error, data } = useQuery({
     domains: {
+      $: { where: { "organization.id": orgId } },
+    },
+    accounts: {
       $: { where: { "organization.id": orgId } },
     },
   });
@@ -221,6 +226,11 @@ export const CustomDomainsSection = ({
   const domains = [...((data?.domains ?? []) as readonly DomainRow[])].toSorted(
     (a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0),
   );
+  const domainsWithMailbox = new Set(
+    (data?.accounts ?? []).map((account: { address: string }) =>
+      account.address.split("@").pop()?.toLowerCase()
+    ),
+  );
 
   return (
     <div class="bg-slate-800 rounded-xl border border-slate-700 p-6">
@@ -296,6 +306,8 @@ export const CustomDomainsSection = ({
               const records = Array.isArray(domain.records) ? domain.records : [];
               const showRecords = expandedRecords[domain.id] ?? !isVerified;
               const msg = actionMessage[domain.id];
+              const needsMailbox = isVerified && !isExpiredOrFrozen &&
+                !domainsWithMailbox.has(domain.name.toLowerCase());
 
               return (
                 <div
@@ -384,9 +396,30 @@ export const CustomDomainsSection = ({
                     </div>
                   </div>
 
-                  {isVerified && (
+                  {needsMailbox && (
+                    <div class="flex items-center justify-between gap-3 flex-wrap p-3 rounded-lg border border-emerald-700/60 bg-emerald-950/30">
+                      <div class="text-xs text-emerald-200 space-y-1">
+                        <p>
+                          Your domain is verified. Create an address on it to
+                          send and receive mail there.
+                        </p>
+                        <p class="text-slate-400">
+                          Addresses cost $1/month from your prepaid balance.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => onCreateMailbox(domain.name)}
+                        class="text-xs px-2.5 py-1 bg-blue-600 hover:bg-blue-500 text-white font-medium rounded transition-colors flex-shrink-0"
+                      >
+                        Create address on @{domain.name}
+                      </button>
+                    </div>
+                  )}
+
+                  {isVerified && !needsMailbox && (
                     <div class="text-xs text-emerald-300">
-                      Ready — select <code class="font-mono">@{domain.name}</code>{" "}
+                      Ready. Select <code class="font-mono">@{domain.name}</code>{" "}
                       in the Email Accounts section above to create mailboxes.
                     </div>
                   )}
