@@ -111,13 +111,15 @@ const Spinner = ({ class: className = "w-4 h-4" }: { class?: string }) => (
 );
 
 const Card = ({
+  id,
   title,
   children,
 }: {
+  id?: string;
   title: string;
   children: ComponentChildren;
 }) => (
-  <div class="bg-slate-800 rounded-xl border border-slate-700 p-6">
+  <div id={id} class="bg-slate-800 rounded-xl border border-slate-700 p-6">
     <h2 class="text-sm font-medium text-slate-400 uppercase tracking-wider mb-4">
       {title}
     </h2>
@@ -418,6 +420,7 @@ const AccountsList = ({
   isPaid,
   trialAvailable,
   onAccountChanged,
+  requestedDomain,
 }: {
   orgId: string;
   userToken: string;
@@ -425,6 +428,7 @@ const AccountsList = ({
   isPaid?: boolean;
   trialAvailable?: boolean;
   onAccountChanged?: () => void;
+  requestedDomain?: { readonly name: string; readonly nonce: number };
 }) => {
   const { isLoading, error, data, retry } = useQuery({
     accounts: {
@@ -483,6 +487,16 @@ const AccountsList = ({
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [topupLoading, setTopupLoading] = useState(false);
+
+  useEffect(() => {
+    if (!requestedDomain) return;
+    setSelectedDomain(requestedDomain.name);
+    setCreateError(null);
+    document.getElementById("email-accounts")?.scrollIntoView({
+      behavior: "smooth",
+      block: "start",
+    });
+  }, [requestedDomain?.nonce]);
 
   const handleQuickTopup = async () => {
     setTopupLoading(true);
@@ -629,7 +643,7 @@ const AccountsList = ({
     });
 
   return (
-    <Card title={`Email Accounts (${accounts.length})`}>
+    <Card id="email-accounts" title={`Email Accounts (${accounts.length})`}>
       {anyAccountOverQuota && (
         <div class="mb-4 p-3.5 bg-red-950/40 border border-red-700/60 rounded-lg text-red-300 text-xs flex items-start gap-2.5">
           <span class="text-base leading-none mt-0.5">⚠️</span>
@@ -1983,6 +1997,9 @@ const Dashboard = () => {
   const [newOrgName, setNewOrgName] = useState("");
   const [showNewOrgForm, setShowNewOrgForm] = useState(false);
   const [balanceRefreshKey, setBalanceRefreshKey] = useState(0);
+  const [requestedDomain, setRequestedDomain] = useState<
+    { name: string; nonce: number } | undefined
+  >(undefined);
 
   const userToken = user?.refresh_token ?? "";
   const [phoneVerified, setPhoneVerified] = useState<boolean | null>(null);
@@ -2228,11 +2245,17 @@ const Dashboard = () => {
             isPaid={isActiveOrgPaid}
             trialAvailable={isTrialAvailable}
             onAccountChanged={() => setBalanceRefreshKey((k) => k + 1)}
+            requestedDomain={requestedDomain}
           />
           <CustomDomainsSection
             orgId={activeOrgId}
             userToken={userToken}
             isAdmin={isOrgAdmin}
+            onCreateMailbox={(name) =>
+              setRequestedDomain((prev) => ({
+                name,
+                nonce: (prev?.nonce ?? 0) + 1,
+              }))}
             onTopup={async () => {
               try {
                 window.location.href = await requestTopupCheckoutUrl(
