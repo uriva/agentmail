@@ -5,6 +5,9 @@
   "workers_dev": false,
   "compatibility_date": "2026-04-01",
   "compatibility_flags": ["nodejs_compat"],
+  "placement": {
+    "region": "aws:us-east-1"
+  },
   "no_bundle": true,
   "rules": [
     {

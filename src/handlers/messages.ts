@@ -4,6 +4,7 @@ import { getUtcDayStart, isPayingOrg, planDetails } from "../planData.ts";
 import { sanitizeAttachmentFilename, withKeyedLock } from "../security.ts";
 import {
   scanOutboundEmail,
+  type ScanResult,
   shouldScanOutboundContent,
 } from "../services/emailGuard.ts";
 import { notifyMessageBlocked } from "../services/blockNotifier.ts";
@@ -300,7 +301,7 @@ const sendMessage = async (
       }
     }
 
-    const scanResult = containsSpam(input)
+    const scanResult: ScanResult = containsSpam(input)
       ? {
         allowed: false,
         reason: "Message rejected: content flagged as spam or phishing",
@@ -309,6 +310,16 @@ const sendMessage = async (
       ? await scanOutboundEmail(input, orgId)
       : { allowed: true };
     if (!scanResult.allowed) {
+      if (scanResult.unavailable) {
+        return Response.json(
+          {
+            error: scanResult.reason ??
+              "Temporary content safety check unavailable; please retry shortly",
+            code: "GUARD_UNAVAILABLE",
+          },
+          { status: 503 },
+        );
+      }
       notifyMessageBlocked({
         orgId,
         accountAddress: account.address,

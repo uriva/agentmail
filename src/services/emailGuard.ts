@@ -1,4 +1,12 @@
-import { callDecisionModel, isDecisionModelAvailable } from "@uriv/chaff";
+import {
+  accessRespanToken,
+  callDecisionModel,
+  callRespanDecisionModel,
+  type DecisionAnswer,
+  type DecisionQuestion,
+  isDecisionModelAvailable,
+  isDecisionModelInjected,
+} from "@uriv/chaff";
 import { isMockMode } from "../db.ts";
 import { captureEvent } from "./posthog.ts";
 import { emailDomain } from "./resend.ts";
@@ -21,6 +29,7 @@ type InboundScanParams = {
 type ScanResult = {
   readonly allowed: boolean;
   readonly reason?: string;
+  readonly unavailable?: boolean;
 };
 
 type InboundScanResult = ScanResult & {
@@ -160,21 +169,63 @@ const parseScanAnswer = (choice?: string): ScanResult =>
     }
     : { allowed: true };
 
+const hasRespanToken = (): boolean => {
+  const raw = accessRespanToken();
+  const token = raw ? String(raw).trim() : "";
+  return Boolean(token && token !== "undefined");
+};
+
+const isGuardModelAvailable = (): boolean =>
+  isDecisionModelAvailable() || hasRespanToken();
+
+const formatGuardError = (err: unknown): string =>
+  err instanceof Error
+    ? `${err.message}\n${err.stack ?? ""}`.trim()
+    : String(err);
+
+const shouldBypassGuardError = (): boolean =>
+  !isDecisionModelInjected() &&
+  (Deno.env.get("DENO_ENV") === "test" || isMockMode());
+
+const callGuardDecisionModel = async (
+  state: Record<string, unknown>,
+  questions: Record<string, DecisionQuestion>,
+): Promise<Record<string, DecisionAnswer>> => {
+  if (isDecisionModelInjected()) {
+    return await callDecisionModel(state, questions);
+  }
+  if (!isDecisionModelAvailable()) {
+    return await callRespanDecisionModel(state, questions);
+  }
+  try {
+    return await callDecisionModel(state, questions);
+  } catch (err) {
+    if (!hasRespanToken()) throw err;
+    console.warn(
+      `Primary email guard decision model failed, falling back to respan: ${
+        formatGuardError(err)
+      }`,
+    );
+    return await callRespanDecisionModel(state, questions);
+  }
+};
+
 const scanOutboundEmail = async (
   params: ScanParams,
   orgId?: string,
 ): Promise<ScanResult> => {
-  if (!isDecisionModelAvailable()) {
+  if (!isGuardModelAvailable()) {
     return Deno.env.get("DENO_ENV") === "test" || isMockMode()
       ? { allowed: true }
       : {
         allowed: false,
+        unavailable: true,
         reason:
           "Temporary content safety check unavailable; please retry shortly",
       };
   }
   try {
-    const answers = await callDecisionModel(
+    const answers = await callGuardDecisionModel(
       {
         to: params.to,
         subject: params.subject,
@@ -196,13 +247,12 @@ const scanOutboundEmail = async (
     }
     return result;
   } catch (err) {
-    console.error("Outbound email guard failed:", err);
-    return Deno.env.get("DENO_ENV") === "test" || isMockMode()
-      ? { allowed: true }
-      : {
-        allowed: false,
-        reason: "Temporary content safety check failure; please retry shortly",
-      };
+    console.error(`Outbound email guard failed: ${formatGuardError(err)}`);
+    return shouldBypassGuardError() ? { allowed: true } : {
+      allowed: false,
+      unavailable: true,
+      reason: "Temporary content safety check failure; please retry shortly",
+    };
   }
 };
 
@@ -210,11 +260,11 @@ const scanInboundEmail = async (
   params: InboundScanParams,
   orgId?: string,
 ): Promise<InboundScanResult> => {
-  if (!isDecisionModelAvailable()) {
+  if (!isGuardModelAvailable()) {
     return { allowed: true, isVerification: isLikelyVerificationEmail(params) };
   }
   try {
-    const answers = await callDecisionModel(
+    const answers = await callGuardDecisionModel(
       {
         from: params.from,
         to: params.to,
@@ -242,7 +292,11 @@ const scanInboundEmail = async (
     }
     return { ...result, isVerification };
   } catch (err) {
-    console.error("Inbound email guard failed, allowing email fallback:", err);
+    console.error(
+      `Inbound email guard failed, allowing email fallback: ${
+        formatGuardError(err)
+      }`,
+    );
     return { allowed: true, isVerification: isLikelyVerificationEmail(params) };
   }
 };

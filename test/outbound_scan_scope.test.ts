@@ -1,11 +1,12 @@
 import { assert, assertEquals } from "@std/assert";
-import { isDecisionModelAvailable } from "@uriv/chaff";
+import { injectDecisionModel, isDecisionModelAvailable } from "@uriv/chaff";
 import { db, id } from "../src/db.ts";
 import { handleRequest } from "../src/main.ts";
 import {
   isSharedDomainAddress,
   shouldScanOutboundContent,
 } from "../src/services/emailGuard.ts";
+import { waitBackgroundTasks } from "../src/services/posthog.ts";
 import { emailDomain } from "../src/services/resend.ts";
 
 Deno.env.set("DENO_ENV", "test");
@@ -258,4 +259,66 @@ Deno.test({
     assertEquals(unflaggedResult.status, 400);
     assertEquals((await unflaggedResult.json()).code, "SPAM_REJECTED");
   },
+});
+
+Deno.test("Guard outage returns 503 GUARD_UNAVAILABLE without sending a spam warning email, while spam verdict sends one", async () => {
+  const { orgId, orgKey } = await seedOrg("unavailable");
+  const billingUserId = id();
+  await db.transact([
+    db.tx.$users[billingUserId]!.update({
+      email: "delivered@resend.dev",
+      phoneVerified: true,
+    }),
+    db.tx.organizations[orgId]!.link({ billingUser: billingUserId }),
+  ]);
+  const sharedAccountId = await seedMailbox(
+    orgId,
+    `shared-${id()}@${sharedDomain}`,
+  );
+
+  const unavailableRes = await injectDecisionModel(() =>
+    Promise.reject(new Error("Gemini unavailable"))
+  )(() =>
+    sendMail(orgKey, sharedAccountId, {
+      to: ["uri.valevski@gmail.com"],
+      subject: "[agent-fomo] Percentage Spike: Agent Tool Call",
+      text: "Anomalies: Agent Tool Call expected 18.07, got 104",
+    })
+  )();
+  assertEquals(unavailableRes.status, 503);
+  assertEquals((await unavailableRes.json()).code, "GUARD_UNAVAILABLE");
+  await waitBackgroundTasks();
+
+  const warningsAfterOutage = await db.query({
+    karmaEvents: {
+      $: { where: { "organization.id": orgId, type: "block_warning_email" } },
+    },
+  });
+  assertEquals(warningsAfterOutage.karmaEvents.length, 0);
+
+  const blockedRes = await injectDecisionModel(() =>
+    Promise.resolve({
+      email_classification: { type: "choice", choice: "block" },
+    })
+  )(() =>
+    sendMail(orgKey, sharedAccountId, {
+      to: ["victim@example.com"],
+      subject: "Verify your credentials now",
+      text: "Click here immediately",
+    })
+  )();
+  assertEquals(blockedRes.status, 400);
+  assertEquals((await blockedRes.json()).code, "SPAM_REJECTED");
+  await waitBackgroundTasks();
+
+  const warningsAfterSpam = await db.query({
+    karmaEvents: {
+      $: { where: { "organization.id": orgId, type: "block_warning_email" } },
+    },
+  });
+  assertEquals(warningsAfterSpam.karmaEvents.length, 1);
+  assertEquals(
+    warningsAfterSpam.karmaEvents[0]?.metadata?.blockReason,
+    "outbound_spam",
+  );
 });
