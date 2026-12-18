@@ -1,4 +1,9 @@
 import type { SecurityGuardNamespace } from "./securityDO.ts";
+import {
+  extractEmailDomain,
+  isBlockedSignupDomain,
+  isOwnSignupDomain,
+} from "./signupEmail.ts";
 
 const encoder = new TextEncoder();
 
@@ -287,47 +292,13 @@ export const normalizeE164Phone = (raw: string): string | null => {
   return `+${digitsOnly}`;
 };
 
-const allowedSignupDomains = new Set([
-  "gmail.com",
-  "googlemail.com",
-  "outlook.com",
-  "hotmail.com",
-  "live.com",
-  "yahoo.com",
-  "ymail.com",
-  "protonmail.com",
-  "proton.me",
-  "icloud.com",
-  "me.com",
-  "mac.com",
-  "aol.com",
-  "zoho.com",
-  "fastmail.com",
-  "hey.com",
-  "pm.me",
-  "tutanota.com",
-  "tuta.com",
-  "gmx.com",
-  "gmx.net",
-  "mail.com",
-  "yandex.com",
-  "qq.com",
-  "163.com",
-  "126.com",
-]);
-
 export const isAllowedSignupEmail = (email: string): boolean => {
-  const domain = email.trim().toLowerCase().split("@")[1] ?? "";
-  if (
-    !domain || domain === "theagentmail.net" ||
-    domain.endsWith(".theagentmail.net")
-  ) {
-    return false;
-  }
+  const domain = extractEmailDomain(email);
+  if (!domain || isOwnSignupDomain(domain)) return false;
   if (Deno.env.get("DENO_ENV") === "test" && domain === "example.com") {
     return true;
   }
-  return allowedSignupDomains.has(domain);
+  return !isBlockedSignupDomain(domain);
 };
 
 const lockQueues = new Map<string, Promise<unknown>>();

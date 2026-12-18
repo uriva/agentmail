@@ -182,7 +182,8 @@ const createOnboardingCheckout = async (
   if (!userRecord || !isAllowedSignupEmail(userRecord.email ?? "")) {
     return Response.json(
       {
-        error: "Disposable or unsupported email domains are not allowed.",
+        error:
+          "Disposable or reserved email domains are not allowed. Please sign in with a valid work or personal email.",
         code: "EMAIL_PROVIDER_NOT_ALLOWED",
       },
       { status: 403 },

@@ -40,7 +40,8 @@ const Privacy = () => (
     <P>
       <strong class="text-slate-300">Account &amp; authentication data.</strong>
       {" "}
-      Your personal email address (used for passwordless magic-code login,
+      Your work or personal email address (used for passwordless magic-code
+      login,
       organization membership, and account notices), organization name, and
       API key metadata (keys are stored solely as SHA-256 hashes alongside a
       short non-secret prefix).
@@ -83,7 +84,7 @@ const Privacy = () => (
       {" "}
       We use PostHog to measure aggregate product usage (such as page views,
       account lifecycle events, and delivery counts). We do not send email
-      subjects, email bodies, correspondent email addresses, your personal email
+      subjects, email bodies, correspondent email addresses, your account email
       address, or webhook secret paths/query parameters to PostHog.
     </P>
     <P>

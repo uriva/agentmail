@@ -35,7 +35,8 @@ export const createOrganization = async (
     if (!userRecord || !isAllowedSignupEmail(userRecord.email ?? "")) {
       return Response.json(
         {
-          error: "Please sign up with a supported personal email provider.",
+          error:
+            "Disposable or reserved email domains are not allowed. Please sign in with a valid work or personal email.",
           code: "EMAIL_PROVIDER_NOT_ALLOWED",
         },
         { status: 403 },

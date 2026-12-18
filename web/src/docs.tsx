@@ -131,7 +131,8 @@ const Docs = () => (
             <a href="/login" class="text-blue-400 hover:text-blue-300">
               Sign in
             </a>{" "}
-            with your personal email (Gmail, Outlook, ProtonMail, etc.). Then
+            with your work or personal email (disposable domains aren't
+            supported). Then
             create an organization from the{" "}
             <a href="/app" class="text-blue-400 hover:text-blue-300">
               dashboard

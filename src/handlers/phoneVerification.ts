@@ -251,7 +251,7 @@ const sendPhoneCode = async (req: Request): Promise<Response> => {
     return Response.json(
       {
         error:
-          "Please sign in with a supported personal email provider before verifying a phone number.",
+          "Disposable or reserved email domains are not allowed. Please sign in with a valid work or personal email before verifying a phone number.",
         code: "EMAIL_PROVIDER_NOT_ALLOWED",
       },
       { status: 403 },
@@ -329,7 +329,7 @@ const verifyPhoneCode = async (req: Request): Promise<Response> => {
     return Response.json(
       {
         error:
-          "Please sign in with a supported personal email provider before verifying a phone number.",
+          "Disposable or reserved email domains are not allowed. Please sign in with a valid work or personal email before verifying a phone number.",
         code: "EMAIL_PROVIDER_NOT_ALLOWED",
       },
       { status: 403 },

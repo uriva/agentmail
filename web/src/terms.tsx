@@ -49,8 +49,9 @@ const Terms = () => (
       Terms.
     </P>
     <P>
-      Account registration requires a personal email address from a supported
-      provider. Each user may create one organization by default; contact{" "}
+      Account registration requires a valid work or personal email address
+      (disposable email domains are not allowed). Each user may create one
+      organization by default; contact{" "}
       <a
         href="mailto:support@theagentmail.net"
         class="text-blue-400 hover:text-blue-300"
