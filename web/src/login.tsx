@@ -1,73 +1,6 @@
 import { useState } from "preact/hooks";
+import { validateSignupEmail } from "../../src/signupEmail.ts";
 import { auth, useAuth } from "./db.ts";
-
-const BLOCKED_DOMAINS = new Set([
-  "theagentmail.net",
-  "mailinator.com",
-  "guerrillamail.com",
-  "guerrillamail.net",
-  "guerrillamail.org",
-  "guerrillamail.de",
-  "guerrillamail.biz",
-  "grr.la",
-  "sharklasers.com",
-  "spam4.me",
-  "pokemail.net",
-  "yopmail.com",
-  "yopmail.fr",
-  "yopmail.net",
-  "10minutemail.com",
-  "10minutemail.net",
-  "temp-mail.org",
-  "temp-mail.io",
-  "tempmail.com",
-  "tempmail.net",
-  "tempmailo.com",
-  "throwaway.email",
-  "throwawaymail.com",
-  "trashmail.com",
-  "trashmail.net",
-  "trashmail.me",
-  "dispostable.com",
-  "maildrop.cc",
-  "getnada.com",
-  "nada.email",
-  "mohmal.com",
-  "mailnesia.com",
-  "burnermail.io",
-  "mintemail.com",
-  "fakeinbox.com",
-  "emailondeck.com",
-  "getairmail.com",
-  "inboxbear.com",
-  "moakt.com",
-  "mytemp.email",
-  "tempr.email",
-  "discard.email",
-  "tempail.com",
-  "harakirimail.com",
-  "dropmail.me",
-  "mailsac.com",
-  "example.com",
-  "example.org",
-  "example.net",
-]);
-
-const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-
-const validateLoginEmail = (email: string): string | null => {
-  if (!emailPattern.test(email)) {
-    return "Please enter a valid email address";
-  }
-  const domain = email.split("@")[1]?.toLowerCase() ?? "";
-  if (domain === "theagentmail.net" || domain.endsWith(".theagentmail.net")) {
-    return "Please sign in with an external email, not an @theagentmail.net address";
-  }
-  if (BLOCKED_DOMAINS.has(domain)) {
-    return "Disposable email addresses aren't supported. Use your work or personal email.";
-  }
-  return null;
-};
 
 const Login = () => {
   const { user } = useAuth();
@@ -85,7 +18,7 @@ const Login = () => {
 
   const sendCode = async () => {
     const trimmedEmail = email.trim();
-    const validationError = validateLoginEmail(trimmedEmail);
+    const validationError = validateSignupEmail(trimmedEmail);
     if (validationError) {
       setError(validationError);
       return;
