@@ -9,24 +9,24 @@
     "jsr:@std/internal@^1.0.12": "1.0.14",
     "jsr:@uri/gamla@0.0.18": "0.0.18",
     "jsr:@uri/instantdb-mock@~0.1.1": "0.1.1",
-    "npm:@deno/vite-plugin@^1.0.5": "1.0.6_vite@7.3.1",
+    "npm:@deno/vite-plugin@^1.0.5": "1.0.6_vite@7.3.1__picomatch@4.0.3",
     "npm:@instantdb/admin@*": "1.0.65",
     "npm:@instantdb/admin@1.0.41": "1.0.41",
     "npm:@instantdb/admin@1.0.65": "1.0.65",
     "npm:@instantdb/core@1.0.41": "1.0.41",
     "npm:@instantdb/core@1.0.65": "1.0.65",
     "npm:@instantdb/react@1.0.65": "1.0.65_react@19.2.8",
-    "npm:@preact/preset-vite@2.10.2": "2.10.2_@babel+core@7.29.0_vite@7.3.1_preact@10.26.7",
+    "npm:@preact/preset-vite@2.10.2": "2.10.2_@babel+core@7.29.0_vite@7.3.1__picomatch@4.0.3_preact@10.26.7",
     "npm:@preact/signals@2.1.1": "2.1.1_preact@10.26.7",
-    "npm:@tailwindcss/vite@4.2.1": "4.2.1_vite@7.3.1",
-    "npm:@uriv/chaff@~0.4.49": "0.4.49",
+    "npm:@tailwindcss/vite@4.2.1": "4.2.1_vite@7.3.1__picomatch@4.0.3",
+    "npm:@uriv/chaff@~0.4.60": "0.4.68",
     "npm:instant-cli@*": "0.22.142_acorn@8.16.0",
     "npm:posthog-js@^1.458.0": "1.458.0",
     "npm:preact-iso@2.9.1": "2.9.1_preact@10.26.7",
     "npm:preact@10.26.7": "10.26.7",
     "npm:stripe@23.0.1": "23.0.1",
     "npm:tailwindcss@4.2.1": "4.2.1",
-    "npm:vite-prerender-plugin@0.5.12": "0.5.12_vite@7.3.1",
+    "npm:vite-prerender-plugin@0.5.12": "0.5.12_vite@7.3.1__picomatch@4.0.3",
     "npm:vite@*": "7.3.1_picomatch@4.0.3",
     "npm:vite@^7.1.5": "7.3.1_picomatch@4.0.3"
   },
@@ -257,7 +257,7 @@
         "@babel/helper-validator-identifier@8.0.0-rc.2"
       ]
     },
-    "@deno/vite-plugin@1.0.6_vite@7.3.1": {
+    "@deno/vite-plugin@1.0.6_vite@7.3.1__picomatch@4.0.3": {
       "integrity": "sha512-Sh5XqvFuKAwjARTesi0n6xRpEXm1V0UeqKh+SxIrexCofxOaieNDMqXZD02RiZCg0mrJ43V8eCMuVrDfq6mLmg==",
       "dependencies": [
         "vite"
@@ -519,8 +519,8 @@
         "heap"
       ]
     },
-    "@google/genai@3.10.0": {
-      "integrity": "sha512-xO4h7tWdiF31qod070vzGdPgZOQl7RJGIGh3AJV0Qy3UpoQYDI0IEv4LaL6jRyC913I90dSYLEq05VUXBh471A==",
+    "@google/genai@3.12.0": {
+      "integrity": "sha512-q3R6b2ROsL2NBT+JJkYwGdLPgrdozU9JX7qZXBfjwKWX6M6+zLI7P37etxrbR9EIHOo9UR0+kVyrIrPUq/virg==",
       "dependencies": [
         "google-auth-library",
         "p-retry",
@@ -674,7 +674,7 @@
     "@posthog/types@1.428.1": {
       "integrity": "sha512-Aq35UVDX/fUIlsfIYtau18Rn10ZCcNy9fEwkED6GfsvCjYn+VGE1EtXj/qZN+3RmBkltBxRAzNw2XTXgxuXD7Q=="
     },
-    "@preact/preset-vite@2.10.2_@babel+core@7.29.0_vite@7.3.1_preact@10.26.7": {
+    "@preact/preset-vite@2.10.2_@babel+core@7.29.0_vite@7.3.1__picomatch@4.0.3_preact@10.26.7": {
       "integrity": "sha512-K9wHlJOtkE+cGqlyQ5v9kL3Ge0Ql4LlIZjkUTL+1zf3nNdF88F9UZN6VTV8jdzBX9Fl7WSzeNMSDG7qECPmSmg==",
       "dependencies": [
         "@babel/core",
@@ -711,7 +711,7 @@
     "@prefresh/utils@1.2.1": {
       "integrity": "sha512-vq/sIuN5nYfYzvyayXI4C2QkprfNaHUQ9ZX+3xLD8nL3rWyzpxOm1+K7RtMbhd+66QcaISViK7amjnheQ/4WZw=="
     },
-    "@prefresh/vite@2.4.11_preact@10.26.7_vite@7.3.1": {
+    "@prefresh/vite@2.4.11_preact@10.26.7_vite@7.3.1__picomatch@4.0.3": {
       "integrity": "sha512-/XjURQqdRiCG3NpMmWqE9kJwrg9IchIOWHzulCfqg2sRe/8oQ1g5De7xrk9lbqPIQLn7ntBkKdqWXIj4E9YXyg==",
       "dependencies": [
         "@babel/core",
@@ -973,7 +973,7 @@
         "@tailwindcss/oxide-win32-x64-msvc"
       ]
     },
-    "@tailwindcss/vite@4.2.1_vite@7.3.1": {
+    "@tailwindcss/vite@4.2.1_vite@7.3.1__picomatch@4.0.3": {
       "integrity": "sha512-TBf2sJjYeb28jD2U/OhwdW0bbOsxkWPwQ7SrqGf9sVcoYwZj7rkXljroBO9wKBut9XnmQLXanuDUeqQK0lGg/w==",
       "dependencies": [
         "@tailwindcss/node",
@@ -1004,8 +1004,8 @@
     "@types/trusted-types@2.0.7": {
       "integrity": "sha512-ScaPdn1dQczgbl0QFTeTOmVHFULt394XJgOQNoyVhZ6r2vLnMLJfBPd53SB52T/3G36VI1/g2MZaX0cwDuXsfw=="
     },
-    "@uriv/chaff@0.4.49": {
-      "integrity": "sha512-62Hx5MmHBVy68leAHD8uB0vh7fXe0zfXLIiqAdoKmDkpdE84ErNH8XLVrEXvzaGIVrH4skWe9zqogc5lxxZdng==",
+    "@uriv/chaff@0.4.68": {
+      "integrity": "sha512-nQt71e79FFxcpamPU6ocfIcm5/FjiliLa0Mc6oZZaw4BI5jb6FXHKnxbuWgSn83TO9PydRhEACn9E3LvQq43kA==",
       "dependencies": [
         "@anthropic-ai/sdk",
         "@google/genai",
@@ -1670,8 +1670,8 @@
       "integrity": "sha512-XmOWe7eyHYH14cLdVPoyg+GOH3rYX++KpzrylJwSW98t3Nk+U8XOl8FWKOgwtzdb8lXGf6zYwDUzeHMWfxasyg==",
       "bin": true
     },
-    "jwa@2.0.1": {
-      "integrity": "sha512-hRF04fqJIP8Abbkq5NKGN0Bbr3JxlQ+qhZufXVr0DvujKy93ZCbXZMHDL4EOtodSbCWxOqR8MS1tXA5hwqCXDg==",
+    "jwa@2.0.2": {
+      "integrity": "sha512-mDU7wIfQ2BLa8FpQfK96Kj+yzTGklqQSVMv8lE4xxffUPtPU/IDPIAgvl+x8alQ0+/mqKmQYaQOHSB7WQO3HMg==",
       "dependencies": [
         "buffer-equal-constant-time",
         "ecdsa-sig-formatter",
@@ -2139,7 +2139,7 @@
       "integrity": "sha512-0/A9rDy9P7cJ+8w1c9WD9V//9Wj15Ce2MPz8Ri6032usz+NfePxx5AcN3bN+r6ZL6jEo066/yNYB3tn4pQEx+A==",
       "bin": true
     },
-    "vite-prerender-plugin@0.5.12_vite@7.3.1": {
+    "vite-prerender-plugin@0.5.12_vite@7.3.1__picomatch@4.0.3": {
       "integrity": "sha512-EiwhbMn+flg14EysbLTmZSzq8NGTxhytgK3bf4aGRF1evWLGwZiHiUJ1KZDvbxgKbMf2pG6fJWGEa3UZXOnR1g==",
       "dependencies": [
         "kolorist",
@@ -2202,8 +2202,8 @@
         "strip-ansi@7.1.2"
       ]
     },
-    "ws@8.23.2": {
-      "integrity": "sha512-k8Zc7HsqpROHbKpQHKLrwhmxCjtQjinQaM0+9KTmMvwl+kKvLKS3DZWvJYcBVcc1bRX0lo9T0zgVwmmclQ9V7g=="
+    "ws@8.23.4": {
+      "integrity": "sha512-fCvBW950sCPQdxt9hnxMvBNfEuoVX+yoX47AfFV1lrNkH2UVa51ek9M44MbNYqJ8yL6akB3JNdzSYGjeDv3DMw=="
     },
     "wsl-utils@0.1.0": {
       "integrity": "sha512-h3Fbisa2nKGPxCpm89Hk33lBLsnaGBvctQopaBSOW/uIs6FTe1ATyAnKFJrzVs9vpGdsTe73WF3V4lIsk4Gacw==",
@@ -2249,7 +2249,7 @@
       "npm:@preact/preset-vite@2.10.2",
       "npm:@preact/signals@2.1.1",
       "npm:@tailwindcss/vite@4.2.1",
-      "npm:@uriv/chaff@~0.4.49",
+      "npm:@uriv/chaff@~0.4.60",
       "npm:posthog-js@^1.458.0",
       "npm:preact-iso@2.9.1",
       "npm:preact@10.26.7",
