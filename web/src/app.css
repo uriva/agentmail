@@ -37,6 +37,18 @@
   background: rgba(59, 130, 246, 0.25);
 }
 
+.landing-root pre[class*="language-"] {
+  font-size: 13px;
+  line-height: 1.625;
+  padding: 0;
+  margin: 0;
+}
+
+.landing-root code[class*="language-"] {
+  font-size: inherit;
+  line-height: inherit;
+}
+
 .terminal-card {
   background: linear-gradient(180deg, rgba(21, 30, 48, 0.95), rgba(8, 12, 24,
     0.98));

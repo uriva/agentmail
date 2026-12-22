@@ -794,11 +794,15 @@ const resolveSafeDistPath = (relativePath: string): string | null => {
     : null;
 };
 
-const serveStaticFile = async (filePath: string): Promise<Response | null> => {
+const serveStaticFile = async (
+  filePath: string,
+  status: number,
+): Promise<Response | null> => {
   try {
     const data = await Deno.readFile(filePath);
     const isAsset = filePath.includes("/assets/");
     return new Response(data, {
+      status,
       headers: {
         ...baseSecurityHeaders,
         "content-type": getContentType(filePath),
@@ -823,19 +827,23 @@ const handleStatic = async (req: Request): Promise<Response | null> => {
   })();
   if (!decoded || decoded.includes("\0")) return null;
 
-  const exactPath = resolveSafeDistPath(decoded);
+  const normalized = decoded.length > 1 && decoded.endsWith("/")
+    ? decoded.slice(0, -1)
+    : decoded;
+
+  const exactPath = resolveSafeDistPath(normalized);
   if (exactPath) {
-    const fileResponse = await serveStaticFile(exactPath);
+    const fileResponse = await serveStaticFile(exactPath, 200);
     if (fileResponse) return fileResponse;
   }
 
-  const indexCandidate = resolveSafeDistPath(`${decoded}/index.html`);
+  const indexCandidate = resolveSafeDistPath(`${normalized}/index.html`);
   if (indexCandidate) {
-    const prerenderResponse = await serveStaticFile(indexCandidate);
+    const prerenderResponse = await serveStaticFile(indexCandidate, 200);
     if (prerenderResponse) return prerenderResponse;
   }
 
-  return serveStaticFile(`${distDir}/index.html`);
+  return serveStaticFile(`${distDir}/404.html`, 404);
 };
 
 export const isApiPath = (pathname: string): boolean =>
@@ -845,7 +853,7 @@ export const isApiPath = (pathname: string): boolean =>
   pathname === "/stripe-webhook" ||
   pathname === "/health";
 
-const handler = async (req: Request): Promise<Response> => {
+export const handler = async (req: Request): Promise<Response> => {
   const response = await handleRequest(req);
   if (response.status === 404) {
     const url = new URL(req.url);

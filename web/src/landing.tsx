@@ -34,7 +34,8 @@ const CodeBlock = ({ code, lang }: { code: string; lang: string }) => (
   </pre>
 );
 
-const curlExample = `curl -X POST https://api.theagentmail.net/v1/accounts \\
+const curlExample = `curl -X POST \\
+  https://api.theagentmail.net/v1/accounts \\
   -H "Authorization: Bearer am_live_..." \\
   -H "Content-Type: application/json" \\
   -d '{"address": "deploy-bot"}'
@@ -179,7 +180,7 @@ const Landing = () => {
             </dl>
           </div>
 
-          <div class="terminal-card rounded-2xl overflow-hidden">
+          <div class="terminal-card rounded-2xl overflow-hidden min-w-0">
             <div class="flex items-center gap-1.5 px-4 py-3 border-b border-white/10">
               <TerminalDot color="bg-slate-700 border border-slate-600" />
               <TerminalDot color="bg-slate-700 border border-slate-600" />
@@ -288,7 +289,7 @@ const Landing = () => {
           ].map((c) => (
             <article
               key={c.n}
-              class="rounded-2xl border border-slate-700/80 bg-slate-900/70 overflow-hidden flex flex-col"
+              class="rounded-2xl border border-slate-700/80 bg-slate-900/70 overflow-hidden flex flex-col min-w-0"
             >
               <div class="p-5 pb-3">
                 <p class="font-mono text-xs text-blue-400 mb-2">{c.n}</p>
@@ -480,7 +481,7 @@ const Landing = () => {
               </a>
             </div>
           </div>
-          <div class="rounded-2xl bg-black/60 border border-white/10 overflow-hidden">
+          <div class="rounded-2xl bg-black/60 border border-white/10 overflow-hidden min-w-0">
             <div class="flex items-center gap-1.5 px-4 py-3 border-b border-white/10">
               <TerminalDot color="bg-slate-700 border border-slate-600" />
               <TerminalDot color="bg-slate-700 border border-slate-600" />

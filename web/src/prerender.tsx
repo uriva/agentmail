@@ -10,7 +10,7 @@ type RouteMeta = {
 const defaultMeta: RouteMeta = {
   title: "AgentMail — Open Source Email for AI Agents",
   description:
-    "100% open source (MIT) email infrastructure for AI agents. Give every agent its own @theagentmail.net address with REST API, remote MCP, webhooks, and AI spam guard. 1 mailbox free for 30 days, then $1/mo.",
+    "Open-source (MIT) email for AI agents. Real @theagentmail.net inboxes via REST API, webhooks, and remote MCP. 1 mailbox free for 30 days, then $1/mo.",
 };
 
 const routeMeta: Record<string, RouteMeta> = {
@@ -48,7 +48,7 @@ const routeMeta: Record<string, RouteMeta> = {
   "/guides/e2e-email-testing": {
     title: "Programmable Email API for E2E & QA Testing (OTPs, Magic Links) — AgentMail",
     description:
-      "Test signup, OTP, magic link, and password reset emails in Playwright, pytest, or AI coding agents for $1/mo ($5 prepaid, never expires). MIT open source with read-only API/MCP keys.",
+      "Test signup, OTP, magic link, and password reset emails in Playwright, pytest, or AI agents for $1/mo. MIT open source with read-only API/MCP keys.",
   },
   "/self-host": {
     title: "Self-Host Open-Source Email for AI Agents — AgentMail (MIT)",
@@ -69,12 +69,17 @@ const routeMeta: Record<string, RouteMeta> = {
     title: "Terms of Service — AgentMail",
     description: "Terms of service for AgentMail (theagentmail.net).",
   },
+  "/404": {
+    title: "Page Not Found — AgentMail",
+    description: "The page you requested could not be found on AgentMail.",
+  },
 };
 
 export const prerender = async ({ url }: { url: string }) => {
   locationStub(url);
   const res = await prerenderIso(<App_ />);
   const meta = routeMeta[url] ?? defaultMeta;
+  const isNotFound = url === "/404";
   const canonicalUrl = url === "/"
     ? "https://theagentmail.net/"
     : `https://theagentmail.net${url}`;
@@ -85,6 +90,13 @@ export const prerender = async ({ url }: { url: string }) => {
       elements: new Set([
         {
           type: "meta",
+          props: {
+            name: "robots",
+            content: isNotFound ? "noindex, follow" : "index, follow",
+          },
+        },
+        {
+          type: "meta",
           props: { name: "description", content: meta.description },
         },
         { type: "meta", props: { property: "og:title", content: meta.title } },
@@ -92,13 +104,18 @@ export const prerender = async ({ url }: { url: string }) => {
           type: "meta",
           props: { property: "og:description", content: meta.description },
         },
-        { type: "meta", props: { property: "og:url", content: canonicalUrl } },
         { type: "meta", props: { name: "twitter:title", content: meta.title } },
         {
           type: "meta",
           props: { name: "twitter:description", content: meta.description },
         },
-        { type: "link", props: { rel: "canonical", href: canonicalUrl } },
+        ...(isNotFound ? [] : [
+          {
+            type: "meta",
+            props: { property: "og:url", content: canonicalUrl },
+          },
+          { type: "link", props: { rel: "canonical", href: canonicalUrl } },
+        ]),
       ]),
     },
   };

@@ -36,10 +36,31 @@ if (typeof window !== "undefined") {
 }
 
 const NotFound = () => (
-  <div class="flex items-center justify-center h-full">
+  <div class="flex items-center justify-center min-h-[60vh]">
     <div class="text-center">
-      <h1 class="text-4xl font-bold text-slate-300 mb-2">404</h1>
-      <p class="text-slate-500">Page not found</p>
+      <p class="font-mono text-xs uppercase tracking-[0.25em] text-blue-400 mb-3">
+        404
+      </p>
+      <h1 class="display-serif text-4xl sm:text-5xl text-white mb-3">
+        Page not found
+      </h1>
+      <p class="text-slate-400 mb-6">
+        The page you're looking for doesn't exist or has moved.
+      </p>
+      <div class="flex items-center justify-center gap-3">
+        <a
+          href="/"
+          class="px-5 py-2.5 bg-blue-600 hover:bg-blue-500 text-white font-medium rounded-lg transition-colors"
+        >
+          Back to home →
+        </a>
+        <a
+          href="/docs"
+          class="px-5 py-2.5 border border-slate-700 hover:border-slate-500 text-slate-200 font-medium rounded-lg transition-colors font-mono text-sm"
+        >
+          Read the docs
+        </a>
+      </div>
     </div>
   </div>
 );
