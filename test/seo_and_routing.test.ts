@@ -1,5 +1,6 @@
 import { assert, assertEquals } from "@std/assert";
 import { handler } from "../src/main.ts";
+import { attachSecurityHeaders } from "../src/worker.ts";
 
 Deno.env.set("DENO_ENV", "test");
 
@@ -49,6 +50,18 @@ Deno.test("SEO & routing: wrangler uses 404-page and every SPA route is prerende
   assert(
     webMain.includes('href="/"'),
     "NotFound page must link back to /",
+  );
+
+  const titles = Array.from(
+    prerenderTsx.matchAll(/title:\s*\n?\s*"([^"]+)"/g),
+    (m) => m[1]!,
+  );
+  assert(titles.length > 0, "Expected meta titles in prerender.tsx");
+  titles.forEach((title) =>
+    assert(
+      title.length <= 70,
+      `Meta title exceeds 70 chars (${title.length}): ${title}`,
+    )
   );
 
   const descriptions = Array.from(
@@ -118,6 +131,50 @@ Deno.test("SEO & routing: unknown paths return HTTP 404 without breaking legitim
         );
         assertEquals(res.status, 200, `Expected 200 for ${path}`);
       }),
+    );
+  }
+});
+
+Deno.test("SEO & routing: noindex headers and prerendered /login and /app metadata", async () => {
+  assertEquals(
+    attachSecurityHeaders(new Response("ok"), true).headers.get("X-Robots-Tag"),
+    "noindex, follow",
+  );
+  assertEquals(
+    attachSecurityHeaders(new Response("ok"), false).headers.get(
+      "X-Robots-Tag",
+    ),
+    null,
+  );
+
+  if (
+    await exists("web/dist/index.html") &&
+    await exists("web/dist/login/index.html") &&
+    await exists("web/dist/app/index.html")
+  ) {
+    const homeHtml = await readText("web/dist/index.html");
+    const homeTitleMatch = homeHtml.match(/<title>([^<]+)<\/title>/);
+    assert(homeTitleMatch, "Expected <title> in web/dist/index.html");
+    const homeTitle = homeTitleMatch[1]!;
+
+    await Promise.all(
+      ["web/dist/login/index.html", "web/dist/app/index.html"].map(
+        async (file) => {
+          const html = await readText(file);
+          assert(
+            html.includes('content="noindex, follow"'),
+            `${file} must include content="noindex, follow"`,
+          );
+          assert(
+            !html.includes('rel="canonical"'),
+            `${file} must not include rel="canonical"`,
+          );
+          assert(
+            !html.includes(`<title>${homeTitle}</title>`),
+            `${file} must not reuse homepage title`,
+          );
+        },
+      ),
     );
   }
 });

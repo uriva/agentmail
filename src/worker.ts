@@ -22,10 +22,14 @@ const syncEnv = (env: Record<string, any>) => {
   setSecurityGuardNamespace(env.SECURITY_GUARD_DO);
 };
 
-const attachSecurityHeaders = (res: Response): Response => {
+export const attachSecurityHeaders = (
+  res: Response,
+  noIndex: boolean,
+): Response => {
   const headers = new Headers(res.headers);
-  for (const [k, v] of Object.entries(baseSecurityHeaders)) {
-    headers.set(k, v);
+  Object.entries(baseSecurityHeaders).forEach(([k, v]) => headers.set(k, v));
+  if (noIndex) {
+    headers.set("X-Robots-Tag", "noindex, follow");
   }
   return new Response(res.body, {
     status: res.status,
@@ -48,7 +52,10 @@ export default {
         env.ASSETS
       ) {
         const assetRes = await env.ASSETS.fetch(req);
-        return attachSecurityHeaders(assetRes);
+        return attachSecurityHeaders(
+          assetRes,
+          url.hostname === "api.theagentmail.net",
+        );
       }
     }
     return response;

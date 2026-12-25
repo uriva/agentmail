@@ -8,22 +8,24 @@ type RouteMeta = {
 };
 
 const defaultMeta: RouteMeta = {
-  title: "AgentMail — Open Source Email for AI Agents",
+  title: "AgentMail — $1/mo Open-Source Email API & MCP for AI Agents",
   description:
-    "Open-source (MIT) email for AI agents. Real @theagentmail.net inboxes via REST API, webhooks, and remote MCP. 1 mailbox free for 30 days, then $1/mo.",
+    "Open-source (MIT) email API & remote MCP for AI agents and QA tests. Real @theagentmail.net or custom-domain inboxes, free for 30 days, then $1/mo.",
 };
+
+const noIndexRoutes = new Set(["/404", "/login", "/app"]);
 
 const routeMeta: Record<string, RouteMeta> = {
   "/": defaultMeta,
   "/docs": {
     title: "AgentMail API & Remote MCP Docs — theagentmail.net",
     description:
-      "REST API, Streamable HTTP remote MCP server, webhooks, and scoped API key documentation for AgentMail (theagentmail.net).",
+      "Quickstart & reference for AgentMail's REST API, Streamable HTTP remote MCP server, HMAC webhooks, read-only keys, and custom domains ($1/mo, MIT).",
   },
   "/pricing": {
-    title: "AgentMail Pricing — $1/mo per AI Agent Mailbox",
+    title: "AgentMail Pricing — $1/mo per Inbox, $5 Prepaid (MIT)",
     description:
-      "1 mailbox free for 30 days, then $1/month per active mailbox with a $5 prepaid balance that never expires. Zero platform fees.",
+      "1 inbox free for 30 days, then $1/month per active mailbox or custom domain from a $5 prepaid balance that never expires. Zero monthly platform fees.",
   },
   "/compare": {
     title: "AgentMail (theagentmail.net) vs agentmail.to vs DIY",
@@ -41,12 +43,12 @@ const routeMeta: Record<string, RouteMeta> = {
       "Connect Hermes Agent or OpenClaw to an isolated @theagentmail.net mailbox via remote MCP, AgentSkill, or native plugin.",
   },
   "/guides/python": {
-    title: "Give a Python, LangGraph, or CrewAI Agent an Email Inbox — AgentMail",
+    title: "Python Email API for LangGraph & AI Agents — AgentMail",
     description:
       "Send, read, thread replies, and handle HMAC-signed webhooks in Python using plain requests, LangGraph tools, or FastAPI. MIT open source, $1/mo.",
   },
   "/guides/e2e-email-testing": {
-    title: "Programmable Email API for E2E & QA Testing (OTPs, Magic Links) — AgentMail",
+    title: "E2E & QA Email Testing API (OTPs, Magic Links) — AgentMail",
     description:
       "Test signup, OTP, magic link, and password reset emails in Playwright, pytest, or AI agents for $1/mo. MIT open source with read-only API/MCP keys.",
   },
@@ -69,6 +71,16 @@ const routeMeta: Record<string, RouteMeta> = {
     title: "Terms of Service — AgentMail",
     description: "Terms of service for AgentMail (theagentmail.net).",
   },
+  "/login": {
+    title: "Sign in — AgentMail",
+    description:
+      "Sign in to your AgentMail account to manage AI agent mailboxes, API keys, webhooks, and custom domains.",
+  },
+  "/app": {
+    title: "Dashboard — AgentMail",
+    description:
+      "Manage AgentMail mailboxes, messages, API keys, webhooks, and custom domains.",
+  },
   "/404": {
     title: "Page Not Found — AgentMail",
     description: "The page you requested could not be found on AgentMail.",
@@ -79,7 +91,7 @@ export const prerender = async ({ url }: { url: string }) => {
   locationStub(url);
   const res = await prerenderIso(<App_ />);
   const meta = routeMeta[url] ?? defaultMeta;
-  const isNotFound = url === "/404";
+  const isNoIndex = noIndexRoutes.has(url);
   const canonicalUrl = url === "/"
     ? "https://theagentmail.net/"
     : `https://theagentmail.net${url}`;
@@ -92,7 +104,7 @@ export const prerender = async ({ url }: { url: string }) => {
           type: "meta",
           props: {
             name: "robots",
-            content: isNotFound ? "noindex, follow" : "index, follow",
+            content: isNoIndex ? "noindex, follow" : "index, follow",
           },
         },
         {
@@ -109,7 +121,7 @@ export const prerender = async ({ url }: { url: string }) => {
           type: "meta",
           props: { name: "twitter:description", content: meta.description },
         },
-        ...(isNotFound ? [] : [
+        ...(isNoIndex ? [] : [
           {
             type: "meta",
             props: { property: "og:url", content: canonicalUrl },
