@@ -9,6 +9,7 @@ import { Terms } from "./terms.tsx";
 import { Pricing } from "./pricing.tsx";
 import { Compare } from "./compare.tsx";
 import { CompareResend } from "./compareResend.tsx";
+import { CompareMailosaur } from "./compareMailosaur.tsx";
 import { GuideCustomDomains } from "./guideCustomDomains.tsx";
 import { GuideMcp } from "./guideMcp.tsx";
 import { GuideHermesOpenclaw } from "./guideHermesOpenclaw.tsx";
@@ -104,6 +105,10 @@ const App = () => (
           <Route path="/pricing" component={Pricing} />
           <Route path="/compare" component={Compare} />
           <Route path="/compare/agentmail-vs-resend" component={CompareResend} />
+          <Route
+            path="/compare/agentmail-vs-mailosaur"
+            component={CompareMailosaur}
+          />
           <Route path="/guides/custom-domains" component={GuideCustomDomains} />
           <Route path="/guides/mcp" component={GuideMcp} />
           <Route path="/guides/hermes-openclaw" component={GuideHermesOpenclaw} />

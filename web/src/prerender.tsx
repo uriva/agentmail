@@ -51,6 +51,11 @@ const routeMeta: Record<string, RouteMeta> = {
     description:
       "AgentMail runs on Resend for delivery while adding turnkey per-agent mailboxes, Remote MCP, read-only keys, and flat $1/mo pricing ($1,000/mo at 1,000 inboxes).",
   },
+  "/compare/agentmail-vs-mailosaur": {
+    title: "AgentMail vs Mailosaur & MailSlurp — $1/mo E2E Email Testing",
+    description:
+      "Compare AgentMail ($1/mo prepaid, MIT open source, Remote MCP) vs Mailosaur and MailSlurp for Playwright, Cypress, and CI OTP email testing.",
+  },
   "/guides/custom-domains": {
     title: "Custom Domains Guide ($1/mo, Zero Footer) — AgentMail",
     description:

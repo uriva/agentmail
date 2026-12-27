@@ -40,7 +40,7 @@
 .landing-root pre[class*="language-"] {
   font-size: 13px;
   line-height: 1.625;
-  padding: 0;
+  padding: 0 4rem 0 0;
   margin: 0;
 }
 

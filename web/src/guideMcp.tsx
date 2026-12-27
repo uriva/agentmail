@@ -1,3 +1,4 @@
+import { CodeBlock } from "./CodeBlock.tsx";
 import { useAuth } from "./db.ts";
 
 const claudeCmd = `claude mcp add --transport http agentmail https://api.theagentmail.net/mcp \\
@@ -64,15 +65,11 @@ export const GuideMcp = () => {
         <h2 class="text-lg font-semibold text-white pt-2">
           2. Connect Claude Code in one command
         </h2>
-        <pre class="bg-slate-950 border border-slate-800 rounded-xl p-4 overflow-x-auto text-sm text-slate-200 font-mono">
-          <code>{claudeCmd}</code>
-        </pre>
+        <CodeBlock lang="bash" code={claudeCmd} />
         <h2 class="text-lg font-semibold text-white pt-2">
           Or paste into Cursor / OpenCode / MCP JSON config
         </h2>
-        <pre class="bg-slate-950 border border-slate-800 rounded-xl p-4 overflow-x-auto text-sm text-slate-200 font-mono">
-          <code>{jsonConfig}</code>
-        </pre>
+        <CodeBlock lang="json" code={jsonConfig} />
       </div>
 
       <div class="mb-10">
