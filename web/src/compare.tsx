@@ -84,33 +84,42 @@ const scaleRows = [
 
 const alternatives = [
   {
-    name: "Resend Inbound",
-    bestFor: "Building your own transactional or mailbox stack from raw send/receive APIs.",
-    tradeoff: "AgentMail runs on Resend underneath, adding isolated mailboxes, Remote MCP, signed webhooks, attachment URLs, and abuse guards.",
-    href: "/compare/agentmail-vs-resend",
-    cta: "Read AgentMail vs Resend →",
+    name: "agentmail.to",
+    bestFor: "1–3 free closed-source hobby inboxes.",
+    tradeoff: 'Free tier includes a "Sent via AgentMail" footer; paid plans jump to $20/mo (10) and $200/mo (150) + $2/extra. theagentmail.net stays flat at $1/mo with $1/mo custom domains.',
+    href: "/compare/agentmail-vs-agentmail-to",
+    cta: "Read theagentmail.net vs agentmail.to →",
   },
   {
-    name: "Nylas",
-    bestFor: "Enterprise apps syncing users' existing Gmail/Outlook mail, calendars, and contacts via OAuth.",
-    tradeoff: "Custom/per-connected-account pricing; AgentMail provisions new dedicated agent-owned mailboxes at flat $1/mo.",
+    name: "Resend Inbound & Nylas",
+    bestFor: "Building your own mailbox stack (Resend) or syncing users' existing Gmail/Outlook accounts via OAuth (Nylas).",
+    tradeoff: "AgentMail runs on Resend underneath, adding isolated per-agent mailboxes, Remote MCP, signed webhooks, attachment URLs, and abuse guards at $1/mo flat.",
     href: "/compare/agentmail-vs-resend",
-    cta: "See full matrix →",
+    cta: "Read AgentMail vs Resend & Nylas →",
   },
   {
-    name: "Mailosaur & MailSlurp",
+    name: "Mailosaur",
     bestFor: "Dedicated QA/E2E email & SMS testing suites.",
-    tradeoff: "Typically $15–$100+/mo closed-source subscriptions; AgentMail handles OTP/magic-link E2E tests for $1/mo with read-only CI keys.",
+    tradeoff: "Recurring closed-source QA subscriptions; AgentMail handles OTP and magic-link E2E tests for $1/mo prepaid with read-only CI keys.",
     href: "/compare/agentmail-vs-mailosaur",
     cta: "Read AgentMail vs Mailosaur →",
   },
   {
-    name: "agentmail.to",
-    bestFor: "1–3 free closed-source hobby inboxes.",
-    tradeoff: "Free tier includes branding footer; paid plans jump to $20/mo (10) and $200/mo (150) + $2/extra. AgentMail stays flat at $1/mo with custom domains at $1/mo.",
-    href: "/guides/custom-domains",
-    cta: "Custom domains guide →",
+    name: "MailSlurp",
+    bestFor: "QA teams needing SMS testing and official multi-language QA SDKs.",
+    tradeoff: "Recurring QA subscription plans; AgentMail offers flat $1/mo prepaid inboxes, HMAC webhooks, Remote MCP, and MIT local mock mode (deno task dev:mock).",
+    href: "/compare/agentmail-vs-mailslurp",
+    cta: "Read AgentMail vs MailSlurp →",
   },
+] as const;
+
+const guideLinks = [
+  { href: "/guides/custom-domains", label: "Custom domains ($1/mo)" },
+  { href: "/guides/e2e-email-testing", label: "E2E & QA email testing" },
+  { href: "/guides/mcp", label: "Remote MCP server" },
+  { href: "/guides/hermes-openclaw", label: "Hermes & OpenClaw" },
+  { href: "/guides/python", label: "Python & LangGraph" },
+  { href: "/self-host", label: "Self-hosting & local mock" },
 ] as const;
 
 const faqs = [
@@ -287,6 +296,23 @@ export const Compare = () => {
                 {alt.cta}
               </a>
             </div>
+          ))}
+        </div>
+      </div>
+
+      <div class="mb-12">
+        <h2 class="text-2xl font-bold text-white mb-3">
+          Implementation guides
+        </h2>
+        <div class="flex flex-wrap gap-2">
+          {guideLinks.map((g) => (
+            <a
+              key={g.href}
+              href={g.href}
+              class="px-3.5 py-2 rounded-lg border border-slate-700 bg-slate-900/60 hover:border-slate-500 text-slate-300 hover:text-white text-xs font-medium transition-colors"
+            >
+              {g.label} →
+            </a>
           ))}
         </div>
       </div>

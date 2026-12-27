@@ -354,6 +354,13 @@ const Docs = () => (
           Microsoft 365, use a subdomain like{" "}
           <code class="text-white">agents.yourdomain.com</code>{" "}
           so the inbound MX record does not conflict with your existing mail.
+          See the step-by-step{" "}
+          <a
+            href="/guides/custom-domains"
+            class="text-blue-400 hover:text-blue-300"
+          >
+            Custom Domains Guide →
+          </a>
         </p>
       </div>
 
@@ -1119,6 +1126,101 @@ messages = requests.get(
       </div>
       <div class="mt-4">
         <CodeBlock code={`opencode skill install agentmail`} />
+      </div>
+    </Section>
+
+    {/* Guides & Comparisons */}
+    <Section id="guides" title="Guides & Comparisons">
+      <div class="grid sm:grid-cols-2 gap-4 text-sm">
+        <div class="p-5 bg-slate-800/40 border border-slate-700 rounded-xl">
+          <h3 class="text-white font-medium mb-3">Guides</h3>
+          <ul class="space-y-2">
+            <li>
+              <a href="/guides/mcp" class="text-blue-400 hover:text-blue-300">
+                Remote MCP Server Guide →
+              </a>
+            </li>
+            <li>
+              <a
+                href="/guides/custom-domains"
+                class="text-blue-400 hover:text-blue-300"
+              >
+                Custom Domains Guide ($1/mo, zero footer) →
+              </a>
+            </li>
+            <li>
+              <a
+                href="/guides/e2e-email-testing"
+                class="text-blue-400 hover:text-blue-300"
+              >
+                E2E &amp; QA Email Testing Guide →
+              </a>
+            </li>
+            <li>
+              <a
+                href="/guides/hermes-openclaw"
+                class="text-blue-400 hover:text-blue-300"
+              >
+                Hermes Agent &amp; OpenClaw Guide →
+              </a>
+            </li>
+            <li>
+              <a
+                href="/guides/python"
+                class="text-blue-400 hover:text-blue-300"
+              >
+                Python &amp; LangGraph Guide →
+              </a>
+            </li>
+            <li>
+              <a href="/self-host" class="text-blue-400 hover:text-blue-300">
+                Self-Host &amp; Local Mock Mode →
+              </a>
+            </li>
+          </ul>
+        </div>
+        <div class="p-5 bg-slate-800/40 border border-slate-700 rounded-xl">
+          <h3 class="text-white font-medium mb-3">Comparisons</h3>
+          <ul class="space-y-2">
+            <li>
+              <a href="/compare" class="text-blue-400 hover:text-blue-300">
+                Full Comparison Hub →
+              </a>
+            </li>
+            <li>
+              <a
+                href="/compare/agentmail-vs-agentmail-to"
+                class="text-blue-400 hover:text-blue-300"
+              >
+                theagentmail.net vs agentmail.to →
+              </a>
+            </li>
+            <li>
+              <a
+                href="/compare/agentmail-vs-resend"
+                class="text-blue-400 hover:text-blue-300"
+              >
+                AgentMail vs Resend &amp; Nylas →
+              </a>
+            </li>
+            <li>
+              <a
+                href="/compare/agentmail-vs-mailosaur"
+                class="text-blue-400 hover:text-blue-300"
+              >
+                AgentMail vs Mailosaur →
+              </a>
+            </li>
+            <li>
+              <a
+                href="/compare/agentmail-vs-mailslurp"
+                class="text-blue-400 hover:text-blue-300"
+              >
+                AgentMail vs MailSlurp →
+              </a>
+            </li>
+          </ul>
+        </div>
       </div>
     </Section>
   </div>

@@ -17,6 +17,8 @@ import { Pricing } from "./pricing.tsx";
 import { Compare } from "./compare.tsx";
 import { CompareResend } from "./compareResend.tsx";
 import { CompareMailosaur } from "./compareMailosaur.tsx";
+import { CompareMailSlurp } from "./compareMailSlurp.tsx";
+import { CompareAgentmailTo } from "./compareAgentmailTo.tsx";
 import { GuideCustomDomains } from "./guideCustomDomains.tsx";
 import { GuideMcp } from "./guideMcp.tsx";
 import { GuideHermesOpenclaw } from "./guideHermesOpenclaw.tsx";
@@ -122,6 +124,14 @@ const App = () => (
           <Route
             path="/compare/agentmail-vs-mailosaur"
             component={CompareMailosaur}
+          />
+          <Route
+            path="/compare/agentmail-vs-mailslurp"
+            component={CompareMailSlurp}
+          />
+          <Route
+            path="/compare/agentmail-vs-agentmail-to"
+            component={CompareAgentmailTo}
           />
           <Route path="/guides/custom-domains" component={GuideCustomDomains} />
           <Route path="/guides/mcp" component={GuideMcp} />

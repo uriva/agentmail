@@ -56,6 +56,16 @@ const routeMeta: Record<string, RouteMeta> = {
     description:
       "Compare AgentMail ($1/mo prepaid, MIT open source, Remote MCP) vs Mailosaur and MailSlurp for Playwright, Cypress, and CI OTP email testing.",
   },
+  "/compare/agentmail-vs-mailslurp": {
+    title: "AgentMail vs MailSlurp — $1/mo E2E & CI Email Testing (MIT)",
+    description:
+      "Compare AgentMail ($1/mo prepaid, MIT open source, Remote MCP, local mock) vs MailSlurp for Playwright, pytest, and CI OTP email testing.",
+  },
+  "/compare/agentmail-vs-agentmail-to": {
+    title: "theagentmail.net vs agentmail.to — Open-Source Agent Email",
+    description:
+      "Fair comparison of open-source AgentMail ($1/mo flat, MIT, zero-footer custom domains, read-only MCP keys) vs agentmail.to ($0–$200/mo tiers).",
+  },
   "/guides/custom-domains": {
     title: "Custom Domains Guide ($1/mo, Zero Footer) — AgentMail",
     description:

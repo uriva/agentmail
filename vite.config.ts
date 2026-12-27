@@ -44,6 +44,8 @@ export default defineConfig({
           "/compare",
           "/compare/agentmail-vs-resend",
           "/compare/agentmail-vs-mailosaur",
+          "/compare/agentmail-vs-mailslurp",
+          "/compare/agentmail-vs-agentmail-to",
           "/guides/custom-domains",
           "/guides/mcp",
           "/guides/hermes-openclaw",

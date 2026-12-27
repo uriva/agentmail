@@ -112,8 +112,10 @@ Deno.test("SEO & routing: unknown paths return HTTP 404 without breaking legitim
       "/pricing",
       "/docs",
       "/compare",
+      "/compare/agentmail-vs-agentmail-to",
       "/compare/agentmail-vs-resend",
       "/compare/agentmail-vs-mailosaur",
+      "/compare/agentmail-vs-mailslurp",
       "/guides/custom-domains",
       "/app",
       "/login",
@@ -178,6 +180,164 @@ Deno.test("SEO & routing: noindex headers and prerendered /login and /app metada
           );
         },
       ),
+    );
+  }
+});
+
+Deno.test("SEO & routing: sitemap, llms.txt, internal links, and prerendered compare pages", async () => {
+  const [sitemapXml, llmsTxt, landingTsx, pricingTsx, docsTsx, compareTsx] =
+    await Promise.all([
+      readText("web/public/sitemap.xml"),
+      readText("web/public/llms.txt"),
+      readText("web/src/landing.tsx"),
+      readText("web/src/pricing.tsx"),
+      readText("web/src/docs.tsx"),
+      readText("web/src/compare.tsx"),
+    ]);
+
+  const sitemapLocs = Array.from(
+    sitemapXml.matchAll(/<loc>([^<]+)<\/loc>/g),
+    (m) => m[1]!,
+  );
+  assertEquals(sitemapLocs.length, 18, "sitemap.xml should list 18 URLs");
+  assert(
+    sitemapLocs.includes(
+      "https://theagentmail.net/compare/agentmail-vs-mailslurp",
+    ),
+  );
+  assert(
+    sitemapLocs.includes(
+      "https://theagentmail.net/compare/agentmail-vs-agentmail-to",
+    ),
+  );
+
+  const canonicalLlmsRoutes = [
+    "/guides/mcp",
+    "/guides/hermes-openclaw",
+    "/guides/python",
+    "/guides/e2e-email-testing",
+    "/guides/custom-domains",
+    "/self-host",
+    "/blog/shared-email-domain-for-ai-agents",
+    "/compare",
+    "/compare/agentmail-vs-agentmail-to",
+    "/compare/agentmail-vs-mailosaur",
+    "/compare/agentmail-vs-mailslurp",
+    "/compare/agentmail-vs-resend",
+  ];
+  canonicalLlmsRoutes.forEach((route) =>
+    assert(
+      llmsTxt.includes(`https://theagentmail.net${route}`),
+      `web/public/llms.txt missing ${route}`,
+    )
+  );
+
+  const requiredInternalLinks = [
+    "/compare",
+    "/compare/agentmail-vs-agentmail-to",
+    "/compare/agentmail-vs-mailosaur",
+    "/compare/agentmail-vs-mailslurp",
+    "/compare/agentmail-vs-resend",
+    "/guides/e2e-email-testing",
+    "/guides/mcp",
+    "/guides/custom-domains",
+    "/guides/hermes-openclaw",
+    "/guides/python",
+  ];
+  [
+    ["web/src/landing.tsx", landingTsx],
+    ["web/src/pricing.tsx", pricingTsx],
+    ["web/src/docs.tsx", docsTsx],
+  ].forEach(([file, content]) =>
+    requiredInternalLinks.forEach((href) =>
+      assert(
+        content.includes(`href="${href}"`),
+        `${file} missing internal link to ${href}`,
+      )
+    )
+  );
+  [
+    "/compare/agentmail-vs-agentmail-to",
+    "/compare/agentmail-vs-mailosaur",
+    "/compare/agentmail-vs-mailslurp",
+    "/compare/agentmail-vs-resend",
+    "/guides/custom-domains",
+    "/guides/e2e-email-testing",
+    "/guides/mcp",
+    "/guides/hermes-openclaw",
+    "/guides/python",
+  ].forEach((href) =>
+    assert(
+      compareTsx.includes(`href="${href}"`) ||
+        compareTsx.includes(`href: "${href}"`),
+      `web/src/compare.tsx missing internal link to ${href}`,
+    )
+  );
+
+  const newCompareRoutes = [
+    "/compare/agentmail-vs-mailslurp",
+    "/compare/agentmail-vs-agentmail-to",
+  ];
+  const allExist = (
+    await Promise.all(
+      newCompareRoutes.map((r) => exists(`web/dist${r}/index.html`)),
+    )
+  ).every(Boolean);
+
+  if (allExist && await exists("web/dist/index.html")) {
+    const seenTitles = new Set<string>();
+    const pagesToCheck = [
+      ["/", "web/dist/index.html"],
+      ...newCompareRoutes.map((r) => [r, `web/dist${r}/index.html`] as const),
+    ];
+
+    await Promise.all(
+      pagesToCheck.map(async ([route, file]) => {
+        const html = await readText(file);
+        const title = html.match(/<title>([^<]+)<\/title>/)?.[1];
+        assert(title, `${file} missing <title>`);
+        assert(!seenTitles.has(title), `Duplicate <title> across pages: ${title}`);
+        seenTitles.add(title);
+
+        const expectedCanonical = route === "/"
+          ? "https://theagentmail.net/"
+          : `https://theagentmail.net${route}`;
+        assert(
+          html.includes(`rel="canonical" href="${expectedCanonical}"`) ||
+            html.includes(`href="${expectedCanonical}" rel="canonical"`),
+          `${file} missing canonical ${expectedCanonical}`,
+        );
+        assert(
+          html.includes('content="index, follow"'),
+          `${file} missing index, follow`,
+        );
+        assert(
+          /<meta\s+[^>]*name="description"[^>]*content="[^"]{50,160}"/.test(
+            html,
+          ) ||
+            /<meta\s+[^>]*content="[^"]{50,160}"[^>]*name="description"/.test(
+              html,
+            ),
+          `${file} missing valid meta description`,
+        );
+
+        const jsonLdBlocks = Array.from(
+          html.matchAll(
+            /<script\s+type="application\/ld\+json">([\s\S]*?)<\/script>/g,
+          ),
+          (m) => m[1]!,
+        );
+        assert(jsonLdBlocks.length > 0, `${file} missing JSON-LD script`);
+        const jsonLdTypes = jsonLdBlocks.map((raw) => {
+          const parsed = JSON.parse(raw) as { "@type"?: string };
+          assert(parsed["@type"], `${file} JSON-LD missing @type`);
+          return parsed["@type"];
+        });
+        assert(
+          jsonLdTypes.includes("FAQPage"),
+          `${file} missing FAQPage JSON-LD (found: ${jsonLdTypes.join(", ")})`,
+        );
+      }),
     );
   }
 });

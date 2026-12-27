@@ -97,9 +97,10 @@ const Landing = () => {
 
   return (
     <div class="landing-root">
-      <script type="application/ld+json">
-        {JSON.stringify(faqSchema)}
-      </script>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(faqSchema) }}
+      />
 
       <Section class="pt-14 pb-10">
         <div class="grid lg:grid-cols-[1.05fr_0.95fr] gap-10 items-center">
@@ -590,19 +591,22 @@ deno task dev:web    # UI on :3000`}
         <p class="font-mono text-xs">
           AgentMail — open source email for AI agents (MIT)
         </p>
-        <div class="mt-3 flex items-center justify-center gap-4 flex-wrap">
+        <div class="mt-3 flex items-center justify-center gap-x-4 gap-y-2 flex-wrap">
           <a href="/docs" class="hover:text-white transition-colors">Docs</a>
           <span class="text-slate-700">|</span>
           <a href="/pricing" class="hover:text-white transition-colors">
             Pricing
           </a>
           <span class="text-slate-700">|</span>
-          <a href="/compare" class="hover:text-white transition-colors">
-            Compare
-          </a>
-          <span class="text-slate-700">|</span>
           <a href="/guides/mcp" class="hover:text-white transition-colors">
             MCP Guide
+          </a>
+          <span class="text-slate-700">|</span>
+          <a
+            href="/guides/custom-domains"
+            class="hover:text-white transition-colors"
+          >
+            Custom Domains
           </a>
           <span class="text-slate-700">|</span>
           <a href="/guides/python" class="hover:text-white transition-colors">
@@ -617,13 +621,6 @@ deno task dev:web    # UI on :3000`}
           </a>
           <span class="text-slate-700">|</span>
           <a
-            href="/blog/shared-email-domain-for-ai-agents"
-            class="hover:text-white transition-colors"
-          >
-            Engineering
-          </a>
-          <span class="text-slate-700">|</span>
-          <a
             href="/guides/hermes-openclaw"
             class="hover:text-white transition-colors"
           >
@@ -632,6 +629,46 @@ deno task dev:web    # UI on :3000`}
           <span class="text-slate-700">|</span>
           <a href="/self-host" class="hover:text-white transition-colors">
             Self-Host
+          </a>
+          <span class="text-slate-700">|</span>
+          <a
+            href="/blog/shared-email-domain-for-ai-agents"
+            class="hover:text-white transition-colors"
+          >
+            Engineering
+          </a>
+        </div>
+        <div class="mt-2.5 flex items-center justify-center gap-x-4 gap-y-2 flex-wrap text-xs">
+          <a href="/compare" class="hover:text-white transition-colors">
+            Compare
+          </a>
+          <span class="text-slate-700">|</span>
+          <a
+            href="/compare/agentmail-vs-agentmail-to"
+            class="hover:text-white transition-colors"
+          >
+            vs agentmail.to
+          </a>
+          <span class="text-slate-700">|</span>
+          <a
+            href="/compare/agentmail-vs-resend"
+            class="hover:text-white transition-colors"
+          >
+            vs Resend
+          </a>
+          <span class="text-slate-700">|</span>
+          <a
+            href="/compare/agentmail-vs-mailosaur"
+            class="hover:text-white transition-colors"
+          >
+            vs Mailosaur
+          </a>
+          <span class="text-slate-700">|</span>
+          <a
+            href="/compare/agentmail-vs-mailslurp"
+            class="hover:text-white transition-colors"
+          >
+            vs MailSlurp
           </a>
           <span class="text-slate-700">|</span>
           <a
