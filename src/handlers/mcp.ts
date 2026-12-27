@@ -10,6 +10,7 @@ import {
 } from "./domains.ts";
 import { getMessage, listMessages, sendMessage } from "./messages.ts";
 import { createWebhook, deleteWebhook, listWebhooks } from "./webhooks.ts";
+import { captureEvent, safeErrorCode } from "../services/posthog.ts";
 
 type JsonRpcId = string | number | null;
 
@@ -681,12 +682,44 @@ const callToolHandler = (
   return null;
 };
 
-const toToolResult = async (res: Response) => {
-  const text = await res.text();
-  return {
-    content: [{ type: "text", text: text || JSON.stringify({ ok: res.ok }) }],
-    isError: !res.ok,
-  };
+const hasSensitiveToken = (value: string): boolean =>
+  value.includes("@") || /\b(am_[a-z0-9_]+|bearer\s+\S+)/i.test(value);
+
+const sanitizeClientName = (
+  params?: Record<string, unknown>,
+): string | undefined => {
+  const clientInfo = params?.clientInfo;
+  if (
+    !clientInfo || typeof clientInfo !== "object" || !("name" in clientInfo)
+  ) {
+    return undefined;
+  }
+  const raw = clientInfo.name;
+  if (typeof raw !== "string") return undefined;
+  const normalized = raw.replace(/[\r\n\t]+/g, " ").replace(/\s+/g, " ")
+    .trim().slice(0, 64);
+  return normalized && !hasSensitiveToken(normalized) ? normalized : undefined;
+};
+
+const sanitizeToolName = (raw: string): string => {
+  const trimmed = raw.trim().slice(0, 64);
+  return trimmed &&
+      /^[A-Za-z0-9_.:/-]{1,64}$/.test(trimmed) &&
+      !hasSensitiveToken(trimmed)
+    ? trimmed
+    : "invalid_tool_name";
+};
+
+const extractToolErrorCode = (text: string, status: number): string => {
+  try {
+    const parsed = JSON.parse(text);
+    const code = parsed && typeof parsed === "object" && "code" in parsed
+      ? safeErrorCode(parsed.code)
+      : undefined;
+    return code ?? `HTTP_${status}`;
+  } catch {
+    return `HTTP_${status}`;
+  }
 };
 
 const processRpcMessage = async (
@@ -695,7 +728,8 @@ const processRpcMessage = async (
   accountId?: string,
   scope?: ApiKeyScope,
 ): Promise<Record<string, unknown> | null> => {
-  const isReadOnly = scope === "read";
+  const effectiveScope: ApiKeyScope = scope ?? "read_write";
+  const isReadOnly = effectiveScope === "read";
   if (!rpc || rpc.jsonrpc !== "2.0" || typeof rpc.method !== "string") {
     return jsonRpcErrorBody(null, -32600, "Invalid JSON-RPC request");
   }
@@ -711,8 +745,18 @@ const processRpcMessage = async (
     return jsonRpcResultBody(id, {});
   }
   if (rpc.method === "initialize") {
+    const protocolVersion = negotiateProtocolVersion(rpc.params);
+    if (orgId) {
+      const clientName = sanitizeClientName(rpc.params);
+      captureEvent(orgId, "mcp_initialized", {
+        org_id: orgId,
+        scope: effectiveScope,
+        protocol_version: protocolVersion,
+        ...(clientName ? { client_name: clientName } : {}),
+      });
+    }
     return jsonRpcResultBody(id, {
-      protocolVersion: negotiateProtocolVersion(rpc.params),
+      protocolVersion,
       capabilities: { tools: { listChanged: false } },
       serverInfo,
     });
@@ -740,10 +784,28 @@ const processRpcMessage = async (
       : {};
     const pending = callToolHandler(name, args, orgId, accountId, isReadOnly);
     if (!pending) {
+      captureEvent(orgId, "mcp_tool_called", {
+        org_id: orgId,
+        scope: effectiveScope,
+        tool: sanitizeToolName(name),
+        ok: false,
+        error_code: "UNKNOWN_TOOL",
+      });
       return jsonRpcErrorBody(id, -32601, `Unknown tool: ${name}`);
     }
     const res = await pending;
-    return jsonRpcResultBody(id, await toToolResult(res));
+    const text = await res.text();
+    captureEvent(orgId, "mcp_tool_called", {
+      org_id: orgId,
+      scope: effectiveScope,
+      tool: sanitizeToolName(name),
+      ok: res.ok,
+      ...(!res.ok ? { error_code: extractToolErrorCode(text, res.status) } : {}),
+    });
+    return jsonRpcResultBody(id, {
+      content: [{ type: "text", text: text || JSON.stringify({ ok: res.ok }) }],
+      isError: !res.ok,
+    });
   }
 
   return jsonRpcErrorBody(id, -32601, `Method not found: ${rpc.method}`);

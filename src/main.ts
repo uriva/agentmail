@@ -58,7 +58,11 @@ import {
 } from "./handlers/webhooks.ts";
 import { printLocalMockBanner, seedLocalMockState } from "./localMock.ts";
 import { sanitizeAttachmentFilename } from "./security.ts";
-import { trackBackgroundTask } from "./services/posthog.ts";
+import {
+  captureEvent,
+  safeErrorCode,
+  trackBackgroundTask,
+} from "./services/posthog.ts";
 import { readMockAttachment } from "./services/storage.ts";
 import type { ApiError } from "./types.ts";
 
@@ -81,9 +85,74 @@ type RouteHandler = (
 
 type Route = {
   readonly method: string;
+  readonly path: string;
   readonly pattern: URLPattern;
   readonly handler: RouteHandler;
   readonly authType: AuthType;
+};
+
+const extractResponseErrorCode = (parsed: unknown): string | undefined => {
+  if (!parsed || typeof parsed !== "object") return undefined;
+  const fromCode = "code" in parsed ? safeErrorCode(parsed.code) : undefined;
+  return fromCode ??
+    ("error" in parsed ? safeErrorCode(parsed.error) : undefined);
+};
+
+const captureApiRequestError = (
+  orgId: string,
+  scope: ApiKeyScope,
+  method: string,
+  pathPattern: string,
+  status: number,
+  errorCode?: string,
+): void => {
+  if (!orgId || !pathPattern.startsWith("/v1/") || status < 400) return;
+  captureEvent(orgId, "api_request_error", {
+    org_id: orgId,
+    scope,
+    method,
+    path_pattern: pathPattern,
+    status,
+    ...(errorCode ? { error_code: errorCode } : {}),
+  });
+};
+
+const trackApiResponseError = (
+  orgId: string,
+  scope: ApiKeyScope,
+  method: string,
+  pathPattern: string,
+  response: Response,
+): void => {
+  if (!orgId || !pathPattern.startsWith("/v1/") || response.status < 400) return;
+  const contentType = response.headers.get("content-type") ?? "";
+  if (!contentType.includes("application/json")) {
+    captureApiRequestError(orgId, scope, method, pathPattern, response.status);
+    return;
+  }
+  const cloned = response.clone();
+  trackBackgroundTask(
+    cloned.json()
+      .then((parsed) =>
+        captureApiRequestError(
+          orgId,
+          scope,
+          method,
+          pathPattern,
+          response.status,
+          extractResponseErrorCode(parsed),
+        )
+      )
+      .catch(() =>
+        captureApiRequestError(
+          orgId,
+          scope,
+          method,
+          pathPattern,
+          response.status,
+        )
+      ),
+  );
 };
 
 const hashApiKey = async (key: string): Promise<string> => {
@@ -96,6 +165,7 @@ const hashApiKey = async (key: string): Promise<string> => {
 
 const authenticateApiKey = async (
   req: Request,
+  pathPattern: string,
 ): Promise<
   { orgId: string; accountId: string | null; scope: ApiKeyScope } | null
 > => {
@@ -117,17 +187,27 @@ const authenticateApiKey = async (
   const apiKeyRecord = apiKeys[0];
   if (!apiKeyRecord?.organization) return null;
 
+  const orgId = apiKeyRecord.organization.id;
+  const accountId = apiKeyRecord.account?.id ?? null;
+  const scope = normalizeApiKeyScope(apiKeyRecord.scope);
+
   trackBackgroundTask(
     db.transact([
       db.tx.apiKeys[apiKeyRecord.id]!.update({ lastUsedAt: Date.now() }),
     ]),
   );
 
-  return {
-    orgId: apiKeyRecord.organization.id,
-    accountId: apiKeyRecord.account?.id ?? null,
-    scope: normalizeApiKeyScope(apiKeyRecord.scope),
-  };
+  if (!apiKeyRecord.lastUsedAt) {
+    captureEvent(orgId, "api_key_first_used", {
+      org_id: orgId,
+      scope,
+      key_type: accountId ? "account" : "org",
+      method: req.method,
+      path_pattern: pathPattern,
+    });
+  }
+
+  return { orgId, accountId, scope };
 };
 
 const authenticateUserToken = async (
@@ -165,6 +245,7 @@ const route = (
   authType: AuthType = "accountApiKey",
 ): Route => ({
   method,
+  path,
   pattern: new URLPattern({ pathname: path }),
   handler,
   authType,
@@ -543,6 +624,7 @@ const matchRoute = (
 const resolveAuth = async (
   req: Request,
   authType: AuthType,
+  pathPattern: string,
 ): Promise<{
   orgId: string | null;
   accountId: string | null;
@@ -554,7 +636,7 @@ const resolveAuth = async (
   }
 
   if (authType === "accountApiKey") {
-    const result = await authenticateApiKey(req);
+    const result = await authenticateApiKey(req, pathPattern);
     if (!result) {
       return {
         orgId: null,
@@ -569,6 +651,14 @@ const resolveAuth = async (
       };
     }
     if (!result.accountId) {
+      captureApiRequestError(
+        result.orgId,
+        result.scope,
+        req.method,
+        pathPattern,
+        403,
+        "FORBIDDEN",
+      );
       return {
         orgId: null,
         accountId: null,
@@ -590,9 +680,17 @@ const resolveAuth = async (
   }
 
   if (authType === "orgApiKeyOrUserToken") {
-    const apiKeyResult = await authenticateApiKey(req);
+    const apiKeyResult = await authenticateApiKey(req, pathPattern);
     if (apiKeyResult) {
       if (apiKeyResult.accountId !== null) {
+        captureApiRequestError(
+          apiKeyResult.orgId,
+          apiKeyResult.scope,
+          req.method,
+          pathPattern,
+          403,
+          "FORBIDDEN",
+        );
         return {
           orgId: null,
           accountId: null,
@@ -633,7 +731,7 @@ const resolveAuth = async (
     if (!authHeader) {
       return { orgId: "", accountId: null, scope: "read_write", error: null };
     }
-    const apiKeyResult = await authenticateApiKey(req);
+    const apiKeyResult = await authenticateApiKey(req, pathPattern);
     if (apiKeyResult) {
       return {
         orgId: apiKeyResult.orgId,
@@ -659,7 +757,7 @@ const resolveAuth = async (
   }
 
   if (authType === "apiKeyOrUserToken") {
-    const apiKeyResult = await authenticateApiKey(req);
+    const apiKeyResult = await authenticateApiKey(req, pathPattern);
     if (apiKeyResult) {
       return {
         orgId: apiKeyResult.orgId,
@@ -757,11 +855,20 @@ const handleRequest = async (req: Request): Promise<Response> => {
   const { orgId, accountId, scope, error: authError } = await resolveAuth(
     req,
     matchedRoute.authType,
+    matchedRoute.path,
   );
   if (authError) return authError;
 
   const pathname = new URL(req.url).pathname;
   if (scope === "read" && req.method !== "GET" && pathname !== "/mcp") {
+    captureApiRequestError(
+      orgId!,
+      scope,
+      req.method,
+      matchedRoute.path,
+      403,
+      "FORBIDDEN",
+    );
     return jsonError(
       req,
       403,
@@ -773,6 +880,14 @@ const handleRequest = async (req: Request): Promise<Response> => {
   if (accountId) {
     const routeAccountId = params.accountId;
     if (routeAccountId && routeAccountId !== accountId) {
+      captureApiRequestError(
+        orgId!,
+        scope,
+        req.method,
+        matchedRoute.path,
+        403,
+        "FORBIDDEN",
+      );
       return jsonError(
         req,
         403,
@@ -793,6 +908,13 @@ const handleRequest = async (req: Request): Promise<Response> => {
       accountId ?? undefined,
       scope,
     );
+    trackApiResponseError(
+      orgId!,
+      scope,
+      req.method,
+      matchedRoute.path,
+      response,
+    );
     for (
       const [key, value] of Object.entries(
         buildCorsHeaders(req, isDashboardRoute),
@@ -810,9 +932,25 @@ const handleRequest = async (req: Request): Promise<Response> => {
       "code" in err
     ) {
       const e = err as { status: number; error: string; code: string };
+      captureApiRequestError(
+        orgId!,
+        scope,
+        req.method,
+        matchedRoute.path,
+        e.status,
+        safeErrorCode(e.code),
+      );
       return jsonError(req, e.status, e.error, e.code, isDashboardRoute);
     }
     console.error("Unhandled error:", err);
+    captureApiRequestError(
+      orgId!,
+      scope,
+      req.method,
+      matchedRoute.path,
+      500,
+      "INTERNAL_ERROR",
+    );
     return jsonError(
       req,
       500,
