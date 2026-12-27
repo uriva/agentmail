@@ -1,7 +1,9 @@
+import { useLocation } from "preact-iso";
 import { useEffect, useState } from "preact/hooks";
 import { validateSignupEmail } from "../../src/signupEmail.ts";
 import { auth, useAuth } from "./db.ts";
 import { resendCooldownSeconds, sanitizeNextPath } from "./onboardingUx.ts";
+import { getPosthog } from "./posthog.ts";
 
 export { sanitizeNextPath };
 
@@ -10,11 +12,7 @@ const readNextPath = (): string =>
 
 const Login = () => {
   const { user } = useAuth();
-
-  if (user) {
-    window.location.href = readNextPath();
-    return null;
-  }
+  const { route } = useLocation();
 
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
@@ -25,6 +23,10 @@ const Login = () => {
   const [resendCooldown, setResendCooldown] = useState(0);
 
   useEffect(() => {
+    if (user) route(readNextPath(), true);
+  }, [user, route]);
+
+  useEffect(() => {
     if (resendCooldown <= 0) return;
     const timer = window.setTimeout(
       () => setResendCooldown((prev) => prev - 1),
@@ -32,6 +34,8 @@ const Login = () => {
     );
     return () => window.clearTimeout(timer);
   }, [resendCooldown]);
+
+  if (user) return null;
 
   const sendCode = async (isResend: boolean) => {
     const trimmedEmail = email.trim();
@@ -46,6 +50,10 @@ const Login = () => {
     setNotice("");
     try {
       await auth.sendMagicCode({ email: trimmedEmail });
+      getPosthog().then((posthog) => {
+        if (!posthog) return;
+        posthog.capture(isResend ? "login_code_resent" : "login_code_sent");
+      });
       setStep("code");
       setResendCooldown(resendCooldownSeconds);
       if (isResend) {
@@ -66,7 +74,12 @@ const Login = () => {
         email: email.trim(),
         code: code.trim(),
       });
-      window.location.href = readNextPath();
+      getPosthog().then((posthog) => {
+        if (!posthog) return;
+        posthog.capture("login_verified");
+      });
+      route(readNextPath(), true);
+      return;
     } catch (e) {
       setError(e instanceof Error ? e.message : "Invalid code");
     }

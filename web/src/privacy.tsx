@@ -223,8 +223,8 @@ const Privacy = () => (
     </P>
     <P>
       <strong class="text-slate-300">Cookieless analytics.</strong> PostHog is
-      configured in memory-only, cookieless mode (
-      <code class="text-slate-300">persistence: "memory"</code>) with
+      configured in cookieless, tab-scoped session storage mode (
+      <code class="text-slate-300">persistence: "sessionStorage"</code>) with
       autocapture and session recording disabled. We do not set tracking cookies
       or third-party advertising cookies, and we never record or replay your
       inbox UI.

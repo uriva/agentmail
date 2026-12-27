@@ -1,5 +1,14 @@
 export const resendCooldownSeconds = 30;
 
+export const defaultOrgName = "My Organization";
+
+export const testEmailSubject = "Hello from AgentMail";
+
+export const testEmailBody = "Testing my new AgentMail inbox.";
+
+export const checkMessagesCurl =
+  'curl -H "Authorization: Bearer YOUR_API_KEY" https://api.theagentmail.net/v1/messages';
+
 export const phonePrefixHint =
   "Start with + and your country code (for example +1 for US/Canada or +44 for UK).";
 
@@ -29,3 +38,46 @@ export const validatePhoneInput = (raw: string): string | null => {
     ? null
     : phoneFormatError;
 };
+
+export const buildTestEmailMailto = (address: string): string => {
+  const encodedAddress = address.trim().split("@").map(encodeURIComponent).join(
+    "@",
+  );
+  return `mailto:${encodedAddress}?subject=${
+    encodeURIComponent(testEmailSubject)
+  }&body=${encodeURIComponent(testEmailBody)}`;
+};
+
+export const shouldAutoCapturePageview = (path: string): boolean =>
+  path !== "/app" && !path.startsWith("/app/");
+
+export const shouldAutoCreateDefaultOrg = ({
+  isLoadingOrgs,
+  hasOrgLoadError,
+  hasOrgData,
+  orgCount,
+  checkingPhone,
+  syncingOnboarding,
+  phoneVerified,
+  hasUserToken,
+  alreadyAttempted,
+}: {
+  readonly isLoadingOrgs: boolean;
+  readonly hasOrgLoadError: boolean;
+  readonly hasOrgData: boolean;
+  readonly orgCount: number;
+  readonly checkingPhone: boolean;
+  readonly syncingOnboarding: boolean;
+  readonly phoneVerified: boolean | null;
+  readonly hasUserToken: boolean;
+  readonly alreadyAttempted: boolean;
+}): boolean =>
+  !isLoadingOrgs &&
+  !hasOrgLoadError &&
+  hasOrgData &&
+  orgCount === 0 &&
+  !checkingPhone &&
+  !syncingOnboarding &&
+  phoneVerified === true &&
+  hasUserToken &&
+  !alreadyAttempted;
