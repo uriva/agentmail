@@ -67,8 +67,16 @@ const trackOrgEvent = (orgId: string, event: string) =>
       captureEvent(orgId, event, { ...properties, orgId }),
   );
 
+const safeErrorCode = (raw: unknown): string | undefined =>
+  typeof raw === "string" &&
+    /^[A-Za-z0-9_:-]{1,64}$/.test(raw) &&
+    !raw.startsWith("am_")
+    ? raw
+    : undefined;
+
 export {
   captureEvent,
+  safeErrorCode,
   setCaptureEventForTests,
   trackBackgroundTask,
   trackOrgEvent,
