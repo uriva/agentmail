@@ -2,7 +2,7 @@ import { useEffect, useState } from "preact/hooks";
 import { useInfiniteQuery } from "./db.ts";
 import { buildEmailIframeSrcDoc } from "./sanitizeHtml.ts";
 
-const BlockedVerificationBanner = ({
+export const BlockedVerificationBanner = ({
   onTopup,
   topupLoading,
 }: {

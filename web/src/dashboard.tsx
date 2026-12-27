@@ -1,7 +1,14 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { useAuth, useQuery } from "./db.ts";
-import { AccountMessagesList } from "./AccountMessagesList.tsx";
+import {
+  AccountMessagesList,
+  BlockedVerificationBanner,
+} from "./AccountMessagesList.tsx";
+import {
+  defaultEmailDomain,
+  validateMailboxDraft,
+} from "./mailboxAddress.ts";
 import {
   closedApiKeyPanel,
   panelAfterAutoCreate,
@@ -45,35 +52,95 @@ type CheckoutSyncResult = {
     pending?: boolean;
     orgId?: string;
   };
+  error?: string;
 };
+
+const parseSyncResponse = async (r: Response): Promise<CheckoutSyncResult> => {
+  const json: CheckoutSyncResult = await r.json().catch(() => ({}));
+  return r.ok
+    ? json
+    : { error: json.error || `HTTP ${r.status}`, data: { success: false } };
+};
+
+const postCheckoutSync = (
+  path: string,
+  headers: Record<string, string>,
+  sessionId: string,
+): Promise<CheckoutSyncResult> =>
+  fetch(`${API_BASE}${path}`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ sessionId }),
+  })
+    .then(parseSyncResponse)
+    .catch((e: unknown) => ({
+      error: e instanceof Error ? e.message : "Network error",
+      data: { success: false },
+    }));
 
 const syncTopupCheckout = (
   userToken: string,
   orgId: string,
   sessionId: string,
 ): Promise<CheckoutSyncResult> =>
-  fetch(`${API_BASE}/v1/billing/sync`, {
-    method: "POST",
-    headers: apiHeaders(userToken, orgId),
-    body: JSON.stringify({ sessionId }),
-  })
-    .then((r) => r.json())
-    .catch(() => ({ data: { success: false } }));
+  postCheckoutSync("/v1/billing/sync", apiHeaders(userToken, orgId), sessionId);
 
 const syncOnboardingCheckout = (
   userToken: string,
   sessionId: string,
 ): Promise<CheckoutSyncResult> =>
-  fetch(`${API_BASE}/v1/billing/onboarding-sync`, {
-    method: "POST",
-    headers: {
+  postCheckoutSync(
+    "/v1/billing/onboarding-sync",
+    {
       "Content-Type": "application/json",
       Authorization: `Bearer ${userToken}`,
     },
-    body: JSON.stringify({ sessionId }),
-  })
-    .then((r) => r.json())
-    .catch(() => ({ data: { success: false } }));
+    sessionId,
+  );
+
+const captureCheckoutSyncFailed = (
+  flow: "topup" | "onboarding",
+  reason: string,
+  orgId?: string,
+) => {
+  import("posthog-js").then(({ posthog }) => {
+    posthog.capture("checkout_sync_failed", {
+      flow,
+      reason,
+      ...(orgId ? { org_id: orgId } : {}),
+    });
+  });
+};
+
+const CheckoutSyncErrorBanner = ({
+  message,
+  onDismiss,
+}: {
+  message: string;
+  onDismiss: () => void;
+}) => (
+  <div class="mt-4 p-3 bg-red-950/40 border border-red-700/60 rounded-lg text-red-200 text-xs flex items-center justify-between gap-3">
+    <span>
+      <strong class="text-white">Payment confirmation failed:</strong>{" "}
+      {message}. If your card or wallet was charged, wait a minute and refresh —
+      or email{" "}
+      <a
+        href="mailto:support@theagentmail.net"
+        class="text-blue-400 hover:underline"
+      >
+        support@theagentmail.net
+      </a>
+      .
+    </span>
+    <button
+      type="button"
+      onClick={onDismiss}
+      class="text-slate-300 hover:text-white flex-shrink-0"
+    >
+      Dismiss
+    </button>
+  </div>
+);
 
 // Async payment methods (USDC, Cash App, Alipay, WeChat Pay) report the session
 // as still unpaid until Stripe settles it, so keep asking for a couple of minutes.
@@ -160,6 +227,7 @@ const BillingSection = ({
   const [isTopupLoading, setIsTopupLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [syncSuccess, setSyncSuccess] = useState(false);
+  const [syncError, setSyncError] = useState<string | null>(null);
   const [checkoutCancelled, setCheckoutCancelled] = useState(false);
   const [checkoutPending, setCheckoutPending] = useState(false);
 
@@ -202,12 +270,30 @@ const BillingSection = ({
         .then((res) => {
           if (res.data?.success) {
             setSyncSuccess(true);
+            setSyncError(null);
             setBalance(res.data.balance ?? 0);
             setTimeout(() => setSyncSuccess(false), 5000);
+          } else {
+            const reason = res.data?.pending
+              ? "pending_timeout"
+              : res.error || "sync_failed";
+            setSyncError(
+              res.data?.pending
+                ? "Payment is still settling with Stripe"
+                : res.error || "Could not confirm your payment yet",
+            );
+            captureCheckoutSyncFailed("topup", reason, orgId);
           }
           fetchBalance();
         })
-        .catch(console.error)
+        .catch((err: unknown) => {
+          const reason = err instanceof Error
+            ? err.message
+            : "Could not confirm your payment";
+          setSyncError(reason);
+          captureCheckoutSyncFailed("topup", reason, orgId);
+          console.error(err);
+        })
         .finally(() => setCheckoutPending(false));
     } else if (checkoutStatus === "cancelled") {
       setCheckoutCancelled(true);
@@ -306,6 +392,13 @@ const BillingSection = ({
         <div class="mt-4 p-3 bg-emerald-900/30 border border-emerald-700 rounded-lg text-emerald-300 text-sm">
           Payment successful! Your balance has been updated.
         </div>
+      )}
+
+      {syncError && (
+        <CheckoutSyncErrorBanner
+          message={syncError}
+          onDismiss={() => setSyncError(null)}
+        />
       )}
 
       {checkoutPending && (
@@ -413,6 +506,16 @@ const fallbackMonthlySends = (
     ? 0
     : (acc.sendsThisMonth ?? 0);
 
+const countBlockedByAccount = (
+  messages: readonly { readonly account?: { readonly id?: string } }[],
+): Record<string, number> =>
+  messages.reduce<Record<string, number>>((counts, msg) => {
+    const accountId = msg.account?.id;
+    return accountId
+      ? { ...counts, [accountId]: (counts[accountId] ?? 0) + 1 }
+      : counts;
+  }, {});
+
 const AccountsList = ({
   orgId,
   userToken,
@@ -508,20 +611,25 @@ const AccountsList = ({
     }
   };
 
-  const handleCopyAccountAddress = async (
-    accountId: string,
-    address: string,
-  ) => {
+  const handleCopyAccountAddress = async ({
+    accountId,
+    address,
+    source,
+  }: {
+    accountId: string;
+    address: string;
+    source: "ready_panel" | "mailbox_card";
+  }) => {
     import("posthog-js").then(({ posthog }) => {
       posthog.capture("inbox_address_copied", {
         org_id: orgId,
         mailbox_id: accountId,
-        source: "ready_panel",
+        source,
       });
     });
     try {
       await navigator.clipboard.writeText(address);
-      setCopiedAddressFor(accountId);
+      setCopiedAddressFor(`${accountId}:${source}`);
       setTimeout(() => setCopiedAddressFor(null), 2000);
     } catch {
     }
@@ -549,6 +657,27 @@ const AccountsList = ({
   };
 
   const accounts = data?.accounts ?? [];
+  const accountIds = accounts.map((a: { id: string }) => a.id).sort();
+  const { data: blockedData } = useQuery(
+    !isPaid && !isAdmin && accountIds.length > 0
+      ? {
+        messages: {
+          $: {
+            where: {
+              "account.id": { $in: accountIds },
+              status: "blocked",
+            },
+            fields: ["status"],
+          },
+          account: { $: { fields: ["id"] } },
+        },
+      }
+      : null,
+  );
+  const blockedCountByAccount = countBlockedByAccount(
+    blockedData?.messages ?? [],
+  );
+
   const verifiedCustomDomains = (data?.domains ?? [])
     .filter((
       d: {
@@ -565,22 +694,33 @@ const AccountsList = ({
     )
     .map((d: { name: string }) => d.name);
   const effectiveSelectedDomain =
-    selectedDomain === "theagentmail.net" ||
+    selectedDomain === defaultEmailDomain ||
       verifiedCustomDomains.includes(selectedDomain)
       ? selectedDomain
-      : "theagentmail.net";
+      : defaultEmailDomain;
+
+  const addressValidation = newAddress.trim()
+    ? validateMailboxDraft({
+      rawAddress: newAddress,
+      displayName: newDisplayName,
+      selectedDomain: effectiveSelectedDomain,
+      verifiedCustomDomains,
+      isAdmin: Boolean(isAdmin),
+    })
+    : null;
 
   const handleCreateAccount = async () => {
-    const raw = newAddress.trim();
-    if (!raw) return;
-    const address = raw.includes("@") ||
-        effectiveSelectedDomain === "theagentmail.net"
-      ? raw
-      : `${raw}@${effectiveSelectedDomain}`;
+    if (!addressValidation) return;
+    if (!addressValidation.ok) {
+      setCreateError(addressValidation.error);
+      return;
+    }
     setCreating(true);
     setCreateError(null);
     try {
-      const body: Record<string, string> = { address };
+      const body: Record<string, string> = {
+        address: addressValidation.address,
+      };
       if (newDisplayName.trim()) body.displayName = newDisplayName.trim();
       const res = await fetch(`${API_BASE}/v1/accounts`, {
         method: "POST",
@@ -594,6 +734,7 @@ const AccountsList = ({
       const { data: createdAccount } = await res.json();
       setNewlyCreatedAddress(createdAccount.address);
       setApiKeyPanel(panelAfterCreate(createdAccount.id));
+      setMessagesFor(createdAccount.id);
       setNewAddress("");
       setNewDisplayName("");
       onAccountChanged?.();
@@ -676,41 +817,49 @@ const AccountsList = ({
           <input
             type="text"
             value={newAddress}
-            onInput={(e: Event) =>
-              setNewAddress((e.target as HTMLInputElement).value)}
+            onInput={(e: Event) => {
+              setNewAddress((e.target as HTMLInputElement).value);
+              setCreateError(null);
+            }}
             placeholder={verifiedCustomDomains.length > 0
               ? "local-part (e.g. contact)"
-              : "address (e.g. my-agent)"}
-            class={`flex-1 min-w-0 bg-slate-900 border border-slate-700 text-white text-sm px-3 py-2 placeholder-slate-500 focus:border-blue-500 focus:outline-none ${
-              verifiedCustomDomains.length > 0 ? "rounded-l-lg border-r-0" : "rounded-lg"
-            }`}
+              : "my-agent"}
+            class="flex-1 min-w-0 bg-slate-900 border border-slate-700 text-white text-sm px-3 py-2 rounded-l-lg border-r-0 placeholder-slate-500 focus:border-blue-500 focus:outline-none"
           />
-          {verifiedCustomDomains.length > 0 && (
-            <select
-              value={effectiveSelectedDomain}
-              onChange={(e: Event) =>
-                setSelectedDomain((e.target as HTMLSelectElement).value)}
-              aria-label="Mailbox domain"
-              class="bg-slate-900 border border-slate-700 text-slate-200 text-sm font-mono rounded-r-lg px-2.5 py-2 focus:border-blue-500 focus:outline-none"
-            >
-              <option value="theagentmail.net">@theagentmail.net</option>
-              {verifiedCustomDomains.map((d: string) => (
-                <option key={d} value={d}>@{d}</option>
-              ))}
-            </select>
-          )}
+          {verifiedCustomDomains.length > 0
+            ? (
+              <select
+                value={effectiveSelectedDomain}
+                onChange={(e: Event) =>
+                  setSelectedDomain((e.target as HTMLSelectElement).value)}
+                aria-label="Mailbox domain"
+                class="bg-slate-900 border border-slate-700 text-slate-200 text-sm font-mono rounded-r-lg px-2.5 py-2 focus:border-blue-500 focus:outline-none"
+              >
+                <option value={defaultEmailDomain}>@{defaultEmailDomain}</option>
+                {verifiedCustomDomains.map((d: string) => (
+                  <option key={d} value={d}>@{d}</option>
+                ))}
+              </select>
+            )
+            : (
+              <span class="bg-slate-950/70 border border-slate-700 text-slate-300 text-sm font-mono rounded-r-lg px-2.5 py-2 flex items-center flex-shrink-0">
+                @{defaultEmailDomain}
+              </span>
+            )}
         </div>
         <input
           type="text"
           value={newDisplayName}
-          onInput={(e: Event) =>
-            setNewDisplayName((e.target as HTMLInputElement).value)}
+          onInput={(e: Event) => {
+            setNewDisplayName((e.target as HTMLInputElement).value);
+            setCreateError(null);
+          }}
           placeholder="Display name (optional)"
           class="flex-1 bg-slate-900 border border-slate-700 text-white text-sm rounded-lg px-3 py-2 placeholder-slate-500 focus:border-blue-500 focus:outline-none"
         />
         <button
           onClick={handleCreateAccount}
-          disabled={creating || !newAddress.trim()}
+          disabled={creating || !addressValidation?.ok}
           class="px-4 py-2 bg-blue-600 hover:bg-blue-500 disabled:bg-slate-700 disabled:text-slate-500 text-white text-sm font-medium rounded-lg transition-colors flex-shrink-0 flex items-center justify-center gap-2"
         >
           {creating && <Spinner />}
@@ -724,11 +873,19 @@ const AccountsList = ({
         </button>
       </div>
       <p class="text-xs text-slate-400 mb-4">
+        {effectiveSelectedDomain === defaultEmailDomain
+          ? `Enter just the name before @${defaultEmailDomain} (e.g. my-agent). `
+          : ""}
         {trialAvailable
           ? "🎉 1 mailbox free for 30 days (20 sends & 50 receives/day, up to 100 sends & 200 receives/mo). Additional mailboxes cost $1.00/month."
           : "Mailboxes cost $1.00/month from your prepaid balance (includes 1,000 sends & 1,000 receives/mo, 200/day cap)."}
       </p>
-      {createError && (
+      {addressValidation && !addressValidation.ok && (
+        <div class="mb-4 text-amber-300 text-sm">
+          {addressValidation.error}
+        </div>
+      )}
+      {createError && (addressValidation?.ok ?? true) && (
         <div class="mb-4 text-red-400 text-sm flex items-center justify-between gap-3 flex-wrap">
           <span>{createError}</span>
           {!isAdmin && /balance|top up/i.test(createError) && (
@@ -785,6 +942,7 @@ const AccountsList = ({
                   sendsThisMonth >= maxSendsMonth;
                 const isOverMonthlyReceive = !isAdmin &&
                   receivesThisMonth >= maxReceivesMonth;
+                const blockedCount = blockedCountByAccount[account.id] ?? 0;
 
                 return (
                   <div key={account.id}>
@@ -794,9 +952,28 @@ const AccountsList = ({
                           <span class="text-white font-mono text-sm">
                             {account.address}
                           </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleCopyAccountAddress({
+                                accountId: account.id,
+                                address: account.address,
+                                source: "mailbox_card",
+                              })}
+                            class="text-xs px-2 py-0.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded border border-slate-600 transition-colors"
+                          >
+                            {copiedAddressFor === `${account.id}:mailbox_card`
+                              ? "Copied"
+                              : "Copy"}
+                          </button>
                           {account.displayName && (
                             <span class="text-slate-400 text-sm">
                               ({account.displayName})
+                            </span>
+                          )}
+                          {!isPaid && !isAdmin && blockedCount > 0 && (
+                            <span class="text-xs px-2 py-0.5 bg-amber-950/60 text-amber-300 rounded border border-amber-500/40 font-medium">
+                              {blockedCount} blocked OTP
                             </span>
                           )}
                           {account.isFrozen
@@ -987,13 +1164,14 @@ const AccountsList = ({
                             <button
                               type="button"
                               onClick={() =>
-                                handleCopyAccountAddress(
-                                  account.id,
-                                  account.address,
-                                )}
+                                handleCopyAccountAddress({
+                                  accountId: account.id,
+                                  address: account.address,
+                                  source: "ready_panel",
+                                })}
                               class="px-2.5 py-1.5 bg-emerald-700 hover:bg-emerald-600 text-white text-xs rounded transition-colors flex-shrink-0"
                             >
-                              {copiedAddressFor === account.id
+                              {copiedAddressFor === `${account.id}:ready_panel`
                                 ? "Copied"
                                 : "Copy address"}
                             </button>
@@ -1002,6 +1180,15 @@ const AccountsList = ({
                             Send a normal email to this address, then open
                             Messages to watch it arrive.
                           </p>
+                        </div>
+                      )}
+                      {!isPaid && !isAdmin && blockedCount > 0 &&
+                        messagesFor !== account.id && (
+                        <div class="mt-3">
+                          <BlockedVerificationBanner
+                            onTopup={handleQuickTopup}
+                            topupLoading={topupLoading}
+                          />
                         </div>
                       )}
                       <div class="flex gap-4 text-sm">
@@ -2006,6 +2193,16 @@ const Dashboard = () => {
   const [hasPaidOrgStatus, setHasPaidOrgStatus] = useState(false);
   const [checkingPhone, setCheckingPhone] = useState(true);
   const [syncingOnboarding, setSyncingOnboarding] = useState(false);
+  const [checkoutSyncError, setCheckoutSyncError] = useState<string | null>(
+    null,
+  );
+
+  useEffect(() => {
+    if (!user?.id) return;
+    import("posthog-js").then(({ posthog }) => {
+      posthog.identify(user.id);
+    });
+  }, [user?.id]);
 
   useEffect(() => {
     if (!userToken) return;
@@ -2024,9 +2221,25 @@ const Dashboard = () => {
           );
           if (syncData.data?.success) {
             setHasPaidOrgStatus(true);
+            setCheckoutSyncError(null);
             if (syncData.data.orgId) setSelectedOrgId(syncData.data.orgId);
+          } else {
+            const reason = syncData.data?.pending
+              ? "pending_timeout"
+              : syncData.error || "sync_failed";
+            setCheckoutSyncError(
+              syncData.data?.pending
+                ? "Payment is still settling with Stripe"
+                : syncData.error || "Could not confirm your $5.00 deposit yet",
+            );
+            captureCheckoutSyncFailed("onboarding", reason);
           }
         } catch (err) {
+          const reason = err instanceof Error
+            ? err.message
+            : "Could not confirm your $5.00 deposit";
+          setCheckoutSyncError(reason);
+          captureCheckoutSyncFailed("onboarding", reason);
           console.error(err);
         } finally {
           window.history.replaceState({}, "", window.location.pathname);
@@ -2143,10 +2356,18 @@ const Dashboard = () => {
 
   if (phoneVerified === false && !hasPaidOrg) {
     return (
-      <PhoneVerification
-        userToken={userToken}
-        onVerified={() => setPhoneVerified(true)}
-      />
+      <div class="space-y-4">
+        {checkoutSyncError && (
+          <CheckoutSyncErrorBanner
+            message={checkoutSyncError}
+            onDismiss={() => setCheckoutSyncError(null)}
+          />
+        )}
+        <PhoneVerification
+          userToken={userToken}
+          onVerified={() => setPhoneVerified(true)}
+        />
+      </div>
     );
   }
 
@@ -2154,6 +2375,14 @@ const Dashboard = () => {
   if (orgs.length === 0) {
     return (
       <div class="text-center py-16">
+        {checkoutSyncError && (
+          <div class="max-w-xl mx-auto mb-6 text-left">
+            <CheckoutSyncErrorBanner
+              message={checkoutSyncError}
+              onDismiss={() => setCheckoutSyncError(null)}
+            />
+          </div>
+        )}
         <h1 class="text-2xl font-bold text-white mb-2">Welcome to AgentMail</h1>
         <p class="text-slate-400 mb-6">
           Set up your organization to start creating email accounts for your AI
@@ -2205,6 +2434,13 @@ const Dashboard = () => {
           Dashboard &middot; Signed in as {user?.email}
         </p>
       </div>
+
+      {checkoutSyncError && (
+        <CheckoutSyncErrorBanner
+          message={checkoutSyncError}
+          onDismiss={() => setCheckoutSyncError(null)}
+        />
+      )}
 
       {showNewOrgForm && (
         <Card title="Create Organization">
