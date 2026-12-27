@@ -1,3 +1,9 @@
+import { reservedMailboxKeywords } from "./mailboxAddress.ts";
+
+export type ApiKeyScope = "read_write" | "read";
+
+export const apiBaseUrl = "https://api.theagentmail.net";
+
 export const resendCooldownSeconds = 30;
 
 export const defaultOrgName = "My Organization";
@@ -7,7 +13,7 @@ export const testEmailSubject = "Hello from AgentMail";
 export const testEmailBody = "Testing my new AgentMail inbox.";
 
 export const checkMessagesCurl =
-  'curl -H "Authorization: Bearer YOUR_API_KEY" https://api.theagentmail.net/v1/messages';
+  `curl -H "Authorization: Bearer YOUR_API_KEY" ${apiBaseUrl}/v1/messages`;
 
 export const phonePrefixHint =
   "Start with + and your country code (for example +1 for US/Canada or +44 for UK).";
@@ -46,6 +52,71 @@ export const buildTestEmailMailto = (address: string): string => {
   return `mailto:${encodedAddress}?subject=${
     encodeURIComponent(testEmailSubject)
   }&body=${encodeURIComponent(testEmailBody)}`;
+};
+
+const defaultOrgSlug = "my-organization";
+const suggestionAlphabet = "bcdfghjkmnpqrstvwxz23456789";
+
+const shellSingleQuote = (value: string): string =>
+  `'${value.replaceAll("'", "'\\''")}'`;
+
+export const buildApiKeyCurl = ({
+  apiKey,
+  address,
+  scope,
+}: {
+  readonly apiKey: string;
+  readonly address: string;
+  readonly scope: ApiKeyScope;
+}): string => {
+  const authHeader = shellSingleQuote(`Authorization: Bearer ${apiKey}`);
+  const messagesUrl = `${apiBaseUrl}/v1/messages`;
+  return scope === "read"
+    ? `curl -H ${authHeader} ${messagesUrl}`
+    : `curl -X POST ${messagesUrl} -H ${authHeader} -H 'Content-Type: application/json' -d ${
+      shellSingleQuote(
+        JSON.stringify({
+          to: [address.trim()],
+          subject: testEmailSubject,
+          text: testEmailBody,
+        }),
+      )
+    }`;
+};
+
+const containsReservedKeyword = (value: string): boolean =>
+  reservedMailboxKeywords.some((keyword) => value.includes(keyword));
+
+const sanitizeOrgSlug = (orgName?: string | null): string => {
+  const slug = (orgName ?? "")
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 20)
+    .replace(/-+$/g, "");
+  return slug &&
+      slug !== defaultOrgSlug &&
+      !containsReservedKeyword(slug)
+    ? slug
+    : "agent";
+};
+
+export const suggestMailboxLocalPart = (
+  orgName?: string | null,
+  randomValue?: () => number,
+): string => {
+  const nextRandom = randomValue ?? Math.random;
+  const slug = sanitizeOrgSlug(orgName);
+  const suffix = Array.from(
+    { length: 4 },
+    () =>
+      suggestionAlphabet[
+        Math.floor(Math.abs(nextRandom()) * suggestionAlphabet.length) %
+        suggestionAlphabet.length
+      ],
+  ).join("");
+  return `${slug}-${suffix}`;
 };
 
 export const shouldAutoCapturePageview = (path: string): boolean =>

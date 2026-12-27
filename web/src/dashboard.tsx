@@ -18,9 +18,11 @@ import {
 import type { ApiKeyPanel } from "./apiKeyPanel.ts";
 import { CustomDomainsSection } from "./CustomDomainsSection.tsx";
 import {
+  buildApiKeyCurl,
   buildTestEmailMailto,
   defaultOrgName,
   shouldAutoCreateDefaultOrg,
+  suggestMailboxLocalPart,
   testEmailSubject,
 } from "./onboardingUx.ts";
 import { PhoneVerification } from "./PhoneVerification.tsx";
@@ -105,20 +107,35 @@ const syncOnboardingCheckout = (
     sessionId,
   );
 
+type TopupCtaSource =
+  | "billing_card"
+  | "billing_banner"
+  | "create_account_error"
+  | "frozen_mailbox"
+  | "blocked_otp_banner"
+  | "blocked_otp_messages"
+  | "custom_domain";
+
+const captureDashboardEvent = (
+  event: string,
+  properties: Record<string, string>,
+) => {
+  getPosthog().then((posthog) => {
+    if (!posthog) return;
+    posthog.capture(event, properties);
+  });
+};
+
 const captureCheckoutSyncFailed = (
   flow: "topup" | "onboarding",
   reason: string,
   orgId?: string,
-) => {
-  getPosthog().then((posthog) => {
-    if (!posthog) return;
-    posthog.capture("checkout_sync_failed", {
-      flow,
-      reason,
-      ...(orgId ? { org_id: orgId } : {}),
-    });
+) =>
+  captureDashboardEvent("checkout_sync_failed", {
+    flow,
+    reason,
+    ...(orgId ? { org_id: orgId } : {}),
   });
-};
 
 const CheckoutSyncErrorBanner = ({
   message,
@@ -316,7 +333,8 @@ const BillingSection = ({
     return () => clearInterval(interval);
   }, [orgId, userToken, refreshTrigger]);
 
-  const handleTopup = async () => {
+  const handleTopup = async (source: TopupCtaSource) => {
+    captureDashboardEvent("topup_cta_clicked", { org_id: orgId, source });
     setIsTopupLoading(true);
     try {
       window.location.href = await requestTopupCheckoutUrl(userToken, orgId);
@@ -383,7 +401,7 @@ const BillingSection = ({
         {!isAdmin && (
           <div class="flex flex-col gap-2">
             <button
-              onClick={handleTopup}
+              onClick={() => handleTopup("billing_card")}
               disabled={isTopupLoading}
               class="px-5 py-2.5 bg-blue-600 hover:bg-blue-500 disabled:bg-slate-700 text-white text-sm font-medium rounded-lg transition-colors flex items-center justify-center gap-2 shadow-sm"
             >
@@ -459,7 +477,7 @@ const BillingSection = ({
             pausing.
           </div>
           <button
-            onClick={handleTopup}
+            onClick={() => handleTopup("billing_banner")}
             disabled={isTopupLoading}
             class="px-4 py-2 bg-blue-600 hover:bg-blue-500 disabled:bg-slate-700 text-white text-xs font-medium rounded-lg transition-colors flex-shrink-0"
           >
@@ -526,6 +544,7 @@ const countBlockedByAccount = (
 
 const AccountsList = ({
   orgId,
+  orgName,
   userToken,
   userEmail,
   isAdmin,
@@ -535,6 +554,7 @@ const AccountsList = ({
   requestedDomain,
 }: {
   orgId: string;
+  orgName?: string;
   userToken: string;
   userEmail?: string;
   isAdmin?: boolean;
@@ -600,6 +620,7 @@ const AccountsList = ({
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [topupLoading, setTopupLoading] = useState(false);
+  const prefilledOrgRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (!requestedDomain) return;
@@ -611,7 +632,15 @@ const AccountsList = ({
     });
   }, [requestedDomain?.nonce]);
 
-  const handleQuickTopup = async () => {
+  const handleQuickTopup = async (
+    source: TopupCtaSource,
+    mailboxId?: string,
+  ) => {
+    captureDashboardEvent("topup_cta_clicked", {
+      org_id: orgId,
+      source,
+      ...(mailboxId ? { mailbox_id: mailboxId } : {}),
+    });
     setTopupLoading(true);
     try {
       window.location.href = await requestTopupCheckoutUrl(userToken, orgId);
@@ -679,6 +708,21 @@ const AccountsList = ({
   };
 
   const accounts = data?.accounts ?? [];
+
+  useEffect(() => {
+    if (
+      isLoading ||
+      !data ||
+      accounts.length > 0 ||
+      prefilledOrgRef.current === orgId
+    ) {
+      return;
+    }
+    prefilledOrgRef.current = orgId;
+    if (!newAddress.trim()) {
+      setNewAddress(suggestMailboxLocalPart(orgName));
+    }
+  }, [isLoading, data, accounts.length, orgId, orgName]);
   const accountIds = accounts.map((a: { id: string }) => a.id).sort();
   const { data: blockedData } = useQuery(
     !isPaid && !isAdmin && accountIds.length > 0
@@ -889,7 +933,7 @@ const AccountsList = ({
             {creating
               ? "Creating..."
               : trialAvailable
-              ? "Create Free Account (30 Days)"
+              ? "Create free trial mailbox"
               : "Create Account"}
           </span>
         </button>
@@ -913,7 +957,7 @@ const AccountsList = ({
           {!isAdmin && /balance|top up/i.test(createError) && (
             <button
               type="button"
-              onClick={handleQuickTopup}
+              onClick={() => handleQuickTopup("create_account_error")}
               disabled={topupLoading}
               class="px-3 py-1 bg-blue-600 hover:bg-blue-500 disabled:bg-slate-700 text-white text-xs font-medium rounded-lg transition-colors flex-shrink-0"
             >
@@ -927,8 +971,8 @@ const AccountsList = ({
         ? (
           <div class="text-slate-500 text-center py-6">
             {trialAvailable
-              ? "No email accounts yet. Claim your free 30-day trial mailbox above!"
-              : "No email accounts yet. Create one above."}
+              ? "No mailboxes yet. Edit the suggested address above or click Create free trial mailbox to start."
+              : "No mailboxes yet. Edit the suggested address above or click Create Account to create your first mailbox."}
           </div>
         )
         : (
@@ -1007,7 +1051,11 @@ const AccountsList = ({
                                 {!isAdmin && (
                                   <button
                                     type="button"
-                                    onClick={handleQuickTopup}
+                                    onClick={() =>
+                                      handleQuickTopup(
+                                        "frozen_mailbox",
+                                        account.id,
+                                      )}
                                     disabled={topupLoading}
                                     class="text-xs px-2 py-0.5 bg-blue-600 hover:bg-blue-500 disabled:bg-slate-700 text-white font-medium rounded transition-colors"
                                   >
@@ -1216,7 +1264,11 @@ const AccountsList = ({
                         messagesFor !== account.id && (
                         <div class="mt-3">
                           <BlockedVerificationBanner
-                            onTopup={handleQuickTopup}
+                            onTopup={() =>
+                              handleQuickTopup(
+                                "blocked_otp_banner",
+                                account.id,
+                              )}
                             topupLoading={topupLoading}
                           />
                         </div>
@@ -1266,7 +1318,13 @@ const AccountsList = ({
                         accountAddress={account.address}
                         orgId={orgId}
                         isPaid={isPaid}
-                        onTopup={isAdmin ? undefined : handleQuickTopup}
+                        onTopup={isAdmin
+                          ? undefined
+                          : () =>
+                            handleQuickTopup(
+                              "blocked_otp_messages",
+                              account.id,
+                            )}
                         topupLoading={topupLoading}
                         onSendEmail={isOverDailySend || isOverMonthlySend
                           ? undefined
@@ -1449,6 +1507,7 @@ const AccountApiKey = ({
   const [createError, setCreateError] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [copiedCurl, setCopiedCurl] = useState(false);
   const [copiedPrompt, setCopiedPrompt] = useState(false);
   const [copiedMcp, setCopiedMcp] = useState(false);
   const [startedAsAutoCreate] = useState(autoCreate);
@@ -1503,6 +1562,11 @@ const AccountApiKey = ({
   };
 
   const handleCopy = async (text: string) => {
+    captureDashboardEvent("api_key_copied", {
+      org_id: orgId,
+      mailbox_id: accountId,
+      scope: createdKeyScope,
+    });
     try {
       await navigator.clipboard.writeText(text);
       setCopied(true);
@@ -1512,7 +1576,33 @@ const AccountApiKey = ({
     }
   };
 
+  const handleCopyCurl = async (key: string) => {
+    const cmd = buildApiKeyCurl({
+      apiKey: key,
+      address: accountAddress,
+      scope: createdKeyScope,
+    });
+    captureDashboardEvent("curl_snippet_copied", {
+      org_id: orgId,
+      mailbox_id: accountId,
+      kind: createdKeyScope === "read" ? "read" : "send_test",
+      scope: createdKeyScope,
+    });
+    try {
+      await navigator.clipboard.writeText(cmd);
+      setCopiedCurl(true);
+      setTimeout(() => setCopiedCurl(false), 2000);
+    } catch {
+      // fallback
+    }
+  };
+
   const handleCopyPrompt = async (key: string) => {
+    captureDashboardEvent("agent_prompt_copied", {
+      org_id: orgId,
+      mailbox_id: accountId,
+      scope: createdKeyScope,
+    });
     const prompt =
       `You have your own email inbox at ${accountAddress}. Use Bearer token ${key} with the AgentMail REST API (docs: https://theagentmail.net/llms.txt) or remote MCP at https://api.theagentmail.net/mcp.`;
     try {
@@ -1525,6 +1615,11 @@ const AccountApiKey = ({
   };
 
   const handleCopyMcp = async (key: string) => {
+    captureDashboardEvent("mcp_config_copied", {
+      org_id: orgId,
+      mailbox_id: accountId,
+      scope: createdKeyScope,
+    });
     const cmd =
       `claude mcp add --transport http agentmail https://api.theagentmail.net/mcp --header "Authorization: Bearer ${key}"`;
     try {
@@ -1572,9 +1667,20 @@ const AccountApiKey = ({
           </div>
           <div class="pt-1 border-t border-emerald-800/60 flex items-center justify-between gap-2 flex-wrap">
             <span class="text-xs text-slate-300">
-              Connect Claude Code, Hermes Agent, OpenClaw, Cursor, or OpenCode:
+              {createdKeyScope === "read"
+                ? "Test this key with curl or connect Claude Code, Hermes Agent, OpenClaw, Cursor, or OpenCode:"
+                : "Send a test email with curl or connect Claude Code, Hermes Agent, OpenClaw, Cursor, or OpenCode:"}
             </span>
-            <div class="flex items-center gap-2">
+            <div class="flex items-center gap-2 flex-wrap">
+              <button
+                onClick={() => handleCopyCurl(createdKey)}
+                title={createdKeyScope === "read"
+                  ? "Copy GET /v1/messages curl command with this key"
+                  : `Copy POST /v1/messages curl command sending a test email to ${accountAddress}`}
+                class="px-2.5 py-1 bg-teal-600 hover:bg-teal-500 text-white text-xs rounded transition-colors"
+              >
+                {copiedCurl ? "curl Copied!" : "Copy test curl"}
+              </button>
               <button
                 onClick={() => handleCopyMcp(createdKey)}
                 class="px-2.5 py-1 bg-purple-600 hover:bg-purple-500 text-white text-xs rounded transition-colors"
@@ -1857,6 +1963,10 @@ const ApiKeySection = ({
   };
 
   const handleCopy = async (text: string) => {
+    captureDashboardEvent("api_key_copied", {
+      org_id: orgId,
+      scope: "read_write",
+    });
     try {
       await navigator.clipboard.writeText(text);
       setCopied(true);
@@ -2568,6 +2678,7 @@ const Dashboard = () => {
         <>
           <AccountsList
             orgId={activeOrgId}
+            orgName={activeOrg?.name}
             userToken={userToken}
             userEmail={user?.email ?? undefined}
             isAdmin={isOrgAdmin}
@@ -2586,6 +2697,10 @@ const Dashboard = () => {
                 nonce: (prev?.nonce ?? 0) + 1,
               }))}
             onTopup={async () => {
+              captureDashboardEvent("topup_cta_clicked", {
+                org_id: activeOrgId,
+                source: "custom_domain",
+              });
               try {
                 window.location.href = await requestTopupCheckoutUrl(
                   userToken,
