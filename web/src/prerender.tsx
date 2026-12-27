@@ -13,7 +13,21 @@ const defaultMeta: RouteMeta = {
     "Open-source (MIT) email API & remote MCP for AI agents and QA tests. Real @theagentmail.net or custom-domain inboxes, free for 30 days, then $1/mo.",
 };
 
-const noIndexRoutes = new Set(["/404", "/login", "/app"]);
+const noIndexRoutes = new Set([
+  "/404",
+  "/login",
+  "/signup",
+  "/sign-up",
+  "/register",
+  "/auth/signup",
+  "/app",
+]);
+
+const loginMeta: RouteMeta = {
+  title: "Sign in — AgentMail",
+  description:
+    "Sign in to your AgentMail account to manage AI agent mailboxes, API keys, webhooks, and custom domains.",
+};
 
 const routeMeta: Record<string, RouteMeta> = {
   "/": defaultMeta,
@@ -71,11 +85,11 @@ const routeMeta: Record<string, RouteMeta> = {
     title: "Terms of Service — AgentMail",
     description: "Terms of service for AgentMail (theagentmail.net).",
   },
-  "/login": {
-    title: "Sign in — AgentMail",
-    description:
-      "Sign in to your AgentMail account to manage AI agent mailboxes, API keys, webhooks, and custom domains.",
-  },
+  "/login": loginMeta,
+  "/signup": loginMeta,
+  "/sign-up": loginMeta,
+  "/register": loginMeta,
+  "/auth/signup": loginMeta,
   "/app": {
     title: "Dashboard — AgentMail",
     description:
