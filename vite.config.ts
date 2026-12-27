@@ -35,6 +35,10 @@ export default defineConfig({
         additionalPrerenderRoutes: [
           "/app",
           "/login",
+          "/signup",
+          "/sign-up",
+          "/register",
+          "/auth/signup",
           "/docs",
           "/pricing",
           "/compare",

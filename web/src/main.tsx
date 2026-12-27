@@ -75,7 +75,9 @@ const AppPage = () => {
     );
   }
   if (error || !user) {
-    window.location.href = "/login";
+    window.location.href = `/login?next=${
+      encodeURIComponent(window.location.pathname + window.location.search)
+    }`;
     return null;
   }
   return <Dashboard />;
@@ -90,6 +92,10 @@ const App = () => (
           <Route path="/" component={Landing} />
           <Route path="/app" component={AppPage} />
           <Route path="/login" component={Login} />
+          <Route path="/signup" component={Login} />
+          <Route path="/sign-up" component={Login} />
+          <Route path="/register" component={Login} />
+          <Route path="/auth/signup" component={Login} />
           <Route path="/docs" component={Docs} />
           <Route path="/privacy" component={Privacy} />
           <Route path="/terms" component={Terms} />

@@ -1,4 +1,11 @@
 import { useEffect, useState } from "preact/hooks";
+import {
+  phonePrefixHint,
+  resendCooldownSeconds,
+  validatePhoneInput,
+} from "./onboardingUx.ts";
+
+export { validatePhoneInput };
 
 // @ts-ignore: Vite injects import.meta.env at build time
 const API_BASE: string = import.meta.env.VITE_API_BASE_URL ?? "";
@@ -14,11 +21,14 @@ export const PhoneVerification = ({
   const [code, setCode] = useState("");
   const [step, setStep] = useState<"phone" | "code">("phone");
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [loading, setLoading] = useState(false);
+  const [resendCooldown, setResendCooldown] = useState(0);
   const [skippingWithDeposit, setSkippingWithDeposit] = useState(false);
   const [checkoutCancelled, setCheckoutCancelled] = useState(
-    () => new URLSearchParams(window.location.search).get("checkout") ===
-      "cancelled",
+    () =>
+      new URLSearchParams(window.location.search).get("checkout") ===
+        "cancelled",
   );
 
   useEffect(() => {
@@ -26,6 +36,18 @@ export const PhoneVerification = ({
       window.history.replaceState({}, "", window.location.pathname);
     }
   }, []);
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const timer = window.setTimeout(
+      () => setResendCooldown((prev) => prev - 1),
+      1000,
+    );
+    return () => window.clearTimeout(timer);
+  }, [resendCooldown]);
+
+  const missingPlusHint = phone.trim().length > 0 &&
+    !phone.trim().startsWith("+");
 
   const startSkipPhoneDeposit = async () => {
     setSkippingWithDeposit(true);
@@ -56,13 +78,15 @@ export const PhoneVerification = ({
     }
   };
 
-  const sendPhoneCode = async () => {
-    if (!phone || phone.trim().length < 7) {
-      setError("Please enter a valid phone number (e.g. +1234567890)");
+  const sendPhoneCode = async (isResend: boolean) => {
+    const validationError = validatePhoneInput(phone);
+    if (validationError) {
+      setError(validationError);
       return;
     }
     setLoading(true);
     setError("");
+    setNotice("");
     try {
       const res = await fetch(`${API_BASE}/v1/phone/send-code`, {
         method: "POST",
@@ -77,6 +101,10 @@ export const PhoneVerification = ({
         throw new Error(data.error || "Failed to send SMS code");
       }
       setStep("code");
+      setResendCooldown(resendCooldownSeconds);
+      if (isResend) {
+        setNotice("Sent a new SMS verification code.");
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to send SMS code");
     }
@@ -90,6 +118,7 @@ export const PhoneVerification = ({
     }
     setLoading(true);
     setError("");
+    setNotice("");
     try {
       const res = await fetch(`${API_BASE}/v1/phone/verify-code`, {
         method: "POST",
@@ -147,7 +176,23 @@ export const PhoneVerification = ({
 
         {error && (
           <div class="mb-4 p-3 bg-red-900/30 border border-red-700 rounded-lg text-red-300 text-sm">
-            {error}
+            <p>{error}</p>
+            <button
+              type="button"
+              onClick={startSkipPhoneDeposit}
+              disabled={loading || skippingWithDeposit}
+              class="mt-2 text-xs font-medium text-emerald-300 hover:text-emerald-200 underline disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {skippingWithDeposit
+                ? "Opening Stripe Checkout..."
+                : "Skip SMS with a $5.00 prepaid deposit →"}
+            </button>
+          </div>
+        )}
+
+        {notice && !error && (
+          <div class="mb-4 p-3 bg-emerald-900/30 border border-emerald-700 rounded-lg text-emerald-300 text-sm">
+            {notice}
           </div>
         )}
 
@@ -161,16 +206,21 @@ export const PhoneVerification = ({
                 type="tel"
                 value={phone}
                 onInput={(e) => setPhone((e.target as HTMLInputElement).value)}
-                placeholder="+1234567890"
-                class="w-full px-3 py-2 bg-slate-900 border border-slate-600 rounded-lg text-white placeholder:text-slate-500 focus:outline-none focus:border-blue-500 mb-4"
-                onKeyDown={(e) => e.key === "Enter" && sendPhoneCode()}
+                placeholder="+14155550199"
+                class="w-full px-3 py-2 bg-slate-900 border border-slate-600 rounded-lg text-white placeholder:text-slate-500 focus:outline-none focus:border-blue-500 mb-2"
+                onKeyDown={(e) => e.key === "Enter" && sendPhoneCode(false)}
               />
-              <p class="text-xs text-slate-400 mb-4">
-                Enter your mobile phone number with country code (e.g. +1 for
-                US/Canada).
+              <p
+                class={`text-xs mb-4 ${
+                  missingPlusHint ? "text-amber-300" : "text-slate-400"
+                }`}
+              >
+                {missingPlusHint
+                  ? phonePrefixHint
+                  : "Enter your mobile phone number with country code (e.g. +1 for US/Canada or +44 for UK)."}
               </p>
               <button
-                onClick={sendPhoneCode}
+                onClick={() => sendPhoneCode(false)}
                 disabled={loading || !phone}
                 class="w-full py-2 px-4 bg-blue-600 hover:bg-blue-500 disabled:bg-slate-600 disabled:cursor-not-allowed text-white rounded-lg font-medium transition-colors"
               >
@@ -221,11 +271,27 @@ export const PhoneVerification = ({
                 {loading ? "Verifying..." : "Unlock Free 30-Day Inbox"}
               </button>
               <button
+                type="button"
+                onClick={() => sendPhoneCode(true)}
+                disabled={loading || skippingWithDeposit || resendCooldown > 0}
+                class="w-full mt-2 py-2 text-sm text-blue-400 hover:text-blue-300 disabled:text-slate-500 disabled:cursor-not-allowed transition-colors"
+              >
+                {resendCooldown > 0
+                  ? `Resend code (${resendCooldown}s)`
+                  : loading
+                  ? "Sending SMS..."
+                  : "Resend code"}
+              </button>
+              <button
+                type="button"
                 onClick={() => {
                   setStep("phone");
                   setCode("");
+                  setError("");
+                  setNotice("");
+                  setResendCooldown(0);
                 }}
-                class="w-full mt-2 py-2 text-sm text-slate-400 hover:text-white transition-colors"
+                class="w-full mt-1 py-2 text-sm text-slate-400 hover:text-white transition-colors"
               >
                 Use a different phone number
               </button>

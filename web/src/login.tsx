@@ -1,12 +1,18 @@
-import { useState } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 import { validateSignupEmail } from "../../src/signupEmail.ts";
 import { auth, useAuth } from "./db.ts";
+import { resendCooldownSeconds, sanitizeNextPath } from "./onboardingUx.ts";
+
+export { sanitizeNextPath };
+
+const readNextPath = (): string =>
+  sanitizeNextPath(new URLSearchParams(window.location.search).get("next"));
 
 const Login = () => {
   const { user } = useAuth();
 
   if (user) {
-    window.location.href = "/app";
+    window.location.href = readNextPath();
     return null;
   }
 
@@ -14,9 +20,20 @@ const Login = () => {
   const [code, setCode] = useState("");
   const [step, setStep] = useState<"email" | "code">("email");
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [loading, setLoading] = useState(false);
+  const [resendCooldown, setResendCooldown] = useState(0);
 
-  const sendCode = async () => {
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const timer = window.setTimeout(
+      () => setResendCooldown((prev) => prev - 1),
+      1000,
+    );
+    return () => window.clearTimeout(timer);
+  }, [resendCooldown]);
+
+  const sendCode = async (isResend: boolean) => {
     const trimmedEmail = email.trim();
     const validationError = validateSignupEmail(trimmedEmail);
     if (validationError) {
@@ -26,9 +43,14 @@ const Login = () => {
     setEmail(trimmedEmail);
     setLoading(true);
     setError("");
+    setNotice("");
     try {
       await auth.sendMagicCode({ email: trimmedEmail });
       setStep("code");
+      setResendCooldown(resendCooldownSeconds);
+      if (isResend) {
+        setNotice("Sent a new login code to your email.");
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to send code");
     }
@@ -38,12 +60,13 @@ const Login = () => {
   const verifyCode = async () => {
     setLoading(true);
     setError("");
+    setNotice("");
     try {
       await auth.signInWithMagicCode({
         email: email.trim(),
         code: code.trim(),
       });
-      window.location.href = "/app";
+      window.location.href = readNextPath();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Invalid code");
     }
@@ -64,6 +87,12 @@ const Login = () => {
           </div>
         )}
 
+        {notice && !error && (
+          <div class="mb-4 p-3 bg-emerald-900/30 border border-emerald-700 rounded-lg text-emerald-300 text-sm">
+            {notice}
+          </div>
+        )}
+
         {step === "email"
           ? (
             <div>
@@ -74,14 +103,14 @@ const Login = () => {
                 onInput={(e) => setEmail((e.target as HTMLInputElement).value)}
                 placeholder="you@company.com"
                 class="w-full px-3 py-2 bg-slate-900 border border-slate-600 rounded-lg text-white placeholder:text-slate-500 focus:outline-none focus:border-blue-500 mb-2"
-                onKeyDown={(e) => e.key === "Enter" && sendCode()}
+                onKeyDown={(e) => e.key === "Enter" && sendCode(false)}
               />
               <p class="text-xs text-slate-500 mb-4">
                 Work or personal email (disposable burner domains aren't
                 supported).
               </p>
               <button
-                onClick={sendCode}
+                onClick={() => sendCode(false)}
                 disabled={loading || !email}
                 class="w-full py-2 px-4 bg-blue-600 hover:bg-blue-500 disabled:bg-slate-600 disabled:cursor-not-allowed text-white rounded-lg font-medium transition-colors"
               >
@@ -111,11 +140,27 @@ const Login = () => {
                 {loading ? "Verifying..." : "Verify"}
               </button>
               <button
+                type="button"
+                onClick={() => sendCode(true)}
+                disabled={loading || resendCooldown > 0}
+                class="w-full mt-2 py-2 text-sm text-blue-400 hover:text-blue-300 disabled:text-slate-500 disabled:cursor-not-allowed transition-colors"
+              >
+                {resendCooldown > 0
+                  ? `Resend code (${resendCooldown}s)`
+                  : loading
+                  ? "Sending..."
+                  : "Resend code"}
+              </button>
+              <button
+                type="button"
                 onClick={() => {
                   setStep("email");
                   setCode("");
+                  setError("");
+                  setNotice("");
+                  setResendCooldown(0);
                 }}
-                class="w-full mt-2 py-2 text-sm text-slate-400 hover:text-white transition-colors"
+                class="w-full mt-1 py-2 text-sm text-slate-400 hover:text-white transition-colors"
               >
                 Use a different email
               </button>
