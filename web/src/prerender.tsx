@@ -46,6 +46,16 @@ const routeMeta: Record<string, RouteMeta> = {
     description:
       "Side-by-side comparison of open-source AgentMail ($1/mo flat, MIT, Cloudflare Workers) vs agentmail.to ($200/mo Startup) and DIY email.",
   },
+  "/compare/agentmail-vs-resend": {
+    title: "AgentMail vs Resend vs Nylas — 10 / 100 / 1,000 Inbox Pricing",
+    description:
+      "AgentMail runs on Resend for delivery while adding turnkey per-agent mailboxes, Remote MCP, read-only keys, and flat $1/mo pricing ($1,000/mo at 1,000 inboxes).",
+  },
+  "/guides/custom-domains": {
+    title: "Custom Domains Guide ($1/mo, Zero Footer) — AgentMail",
+    description:
+      "Connect up to 5 custom domains per org for $1/mo each from your $5 prepaid balance. Automatic Resend DKIM/SPF/MX verification and API/MCP reference.",
+  },
   "/guides/mcp": {
     title: "Remote MCP Server for AI Agent Email — AgentMail",
     description:

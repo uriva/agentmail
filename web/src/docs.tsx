@@ -1,30 +1,5 @@
-import type { ComponentChildren } from "preact";
-import { useEffect, useRef } from "preact/hooks";
+import { CodeBlock } from "./CodeBlock.tsx";
 import { planDetails } from "../../src/planData.ts";
-
-const CodeBlock = ({
-  code,
-  lang = "bash",
-}: {
-  code: string;
-  lang?: string;
-}) => {
-  const ref = useRef<HTMLElement>(null);
-  useEffect(() => {
-    // @ts-ignore: Prism loaded via CDN
-    if (ref.current && globalThis.Prism) {
-      // @ts-ignore
-      globalThis.Prism.highlightElement(ref.current);
-    }
-  }, [code]);
-  return (
-    <pre class="bg-slate-900 border border-slate-700 rounded-xl p-5 overflow-x-auto text-sm leading-relaxed">
-      <code ref={ref} class={`language-${lang}`}>
-        {code}
-      </code>
-    </pre>
-  );
-};
 
 const Section = ({
   id,
@@ -1010,8 +985,7 @@ const verifyWebhook = (
           <code class="text-white">requests</code> in Python.
         </p>
         <p class="text-xs text-slate-500">
-          Prefer a typed wrapper? The MIT TypeScript client lives directly in
-          {" "}
+          Prefer a typed wrapper? The MIT TypeScript client lives directly in{" "}
           <a
             href="https://github.com/uriva/agentmail/tree/main/sdk"
             target="_blank"
@@ -1019,11 +993,47 @@ const verifyWebhook = (
             class="text-blue-400 hover:text-blue-300"
           >
             github.com/uriva/agentmail/tree/main/sdk
-          </a>
-          .
+          </a>{" "}
+          (imported directly from the repo — not yet published to npm).
         </p>
       </div>
-      <p class="text-xs text-slate-500 mb-2">TypeScript (zero dependencies)</p>
+      <p class="text-xs text-slate-500 mb-2">
+        Typed SDK from repo (<code class="text-white">sdk/src/index.ts</code>)
+      </p>
+      <CodeBlock
+        lang="typescript"
+        code={`import { AgentMailError, createClient } from "./sdk/src/index.ts";
+
+const client = createClient({
+  apiKey: Deno.env.get("AGENTMAIL_KEY")!, // or process.env.AGENTMAIL_KEY
+});
+
+try {
+  // Send an email (account-scoped key omits accountId)
+  await client.messages.send({
+    to: ["human@example.com"],
+    subject: "Hello from my agent",
+    text: "Sent with the typed repo client.",
+  });
+
+  // List messages & fetch a full thread
+  const messages = await client.messages.list();
+  const detail = await client.messages.get(messages[0].id);
+
+  // Register an inbound webhook
+  const webhook = await client.webhooks.create({
+    url: "https://my-agent.example.com/inbox",
+  });
+  console.log(detail.subject, webhook.secret);
+} catch (err) {
+  if (err instanceof AgentMailError) {
+    console.error(err.status, err.code, err.message);
+  }
+}`}
+      />
+      <p class="text-xs text-slate-500 mt-5 mb-2">
+        TypeScript (zero dependencies)
+      </p>
       <CodeBlock
         lang="typescript"
         code={`const headers = {
