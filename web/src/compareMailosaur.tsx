@@ -323,10 +323,20 @@ export const CompareMailosaur = () => {
         <p class="text-slate-400 text-sm mb-6">
           Fund 5 mailbox-months with a {planDetails.topup.priceDisplay} prepaid
           deposit that never expires. Also see{" "}
-          <a href="/compare" class="text-blue-400 hover:text-blue-300">
-            AgentMail vs agentmail.to
-          </a>{" "}
-          and{" "}
+          <a
+            href="/compare/agentmail-vs-mailslurp"
+            class="text-blue-400 hover:text-blue-300"
+          >
+            AgentMail vs MailSlurp
+          </a>
+          ,{" "}
+          <a
+            href="/compare/agentmail-vs-agentmail-to"
+            class="text-blue-400 hover:text-blue-300"
+          >
+            theagentmail.net vs agentmail.to
+          </a>
+          , and{" "}
           <a
             href="/compare/agentmail-vs-resend"
             class="text-blue-400 hover:text-blue-300"

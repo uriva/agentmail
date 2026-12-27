@@ -63,13 +63,100 @@ const Pricing = () => {
           </p>
         </div>
       </div>
-      <div class="mt-8 text-center">
-        <a
-          href="/compare"
-          class="text-sm font-mono text-blue-400 hover:text-blue-300"
-        >
-          Compare theagentmail.net vs agentmail.to &amp; DIY →
-        </a>
+      <div class="mt-8 bg-slate-800/30 border border-slate-700 rounded-xl p-6 max-w-2xl mx-auto">
+        <h2 class="text-white font-medium mb-3 text-center">
+          Compare plans &amp; explore guides
+        </h2>
+        <div class="grid sm:grid-cols-2 gap-4 text-sm">
+          <div>
+            <p class="font-mono text-[11px] uppercase tracking-wider text-slate-500 mb-2">
+              Comparisons
+            </p>
+            <ul class="space-y-1.5">
+              <li>
+                <a href="/compare" class="text-blue-400 hover:text-blue-300">
+                  Full comparison overview →
+                </a>
+              </li>
+              <li>
+                <a
+                  href="/compare/agentmail-vs-agentmail-to"
+                  class="text-blue-400 hover:text-blue-300"
+                >
+                  theagentmail.net vs agentmail.to →
+                </a>
+              </li>
+              <li>
+                <a
+                  href="/compare/agentmail-vs-resend"
+                  class="text-blue-400 hover:text-blue-300"
+                >
+                  AgentMail vs Resend &amp; Nylas →
+                </a>
+              </li>
+              <li>
+                <a
+                  href="/compare/agentmail-vs-mailosaur"
+                  class="text-blue-400 hover:text-blue-300"
+                >
+                  AgentMail vs Mailosaur →
+                </a>
+              </li>
+              <li>
+                <a
+                  href="/compare/agentmail-vs-mailslurp"
+                  class="text-blue-400 hover:text-blue-300"
+                >
+                  AgentMail vs MailSlurp →
+                </a>
+              </li>
+            </ul>
+          </div>
+          <div>
+            <p class="font-mono text-[11px] uppercase tracking-wider text-slate-500 mb-2">
+              Guides
+            </p>
+            <ul class="space-y-1.5">
+              <li>
+                <a
+                  href="/guides/custom-domains"
+                  class="text-blue-400 hover:text-blue-300"
+                >
+                  Custom domains ($1/mo, zero footer) →
+                </a>
+              </li>
+              <li>
+                <a
+                  href="/guides/e2e-email-testing"
+                  class="text-blue-400 hover:text-blue-300"
+                >
+                  E2E &amp; QA email testing →
+                </a>
+              </li>
+              <li>
+                <a href="/guides/mcp" class="text-blue-400 hover:text-blue-300">
+                  Remote MCP server →
+                </a>
+              </li>
+              <li>
+                <a
+                  href="/guides/hermes-openclaw"
+                  class="text-blue-400 hover:text-blue-300"
+                >
+                  Hermes Agent &amp; OpenClaw →
+                </a>
+              </li>
+              <li>
+                <a
+                  href="/guides/python"
+                  class="text-blue-400 hover:text-blue-300"
+                >
+                  Python &amp; LangGraph →
+                </a>
+              </li>
+            </ul>
+          </div>
+        </div>
       </div>
       <div class="mt-8 bg-slate-800/30 border border-slate-700 rounded-xl p-6 max-w-2xl mx-auto">
         <h3 class="text-white font-medium mb-3 text-center">

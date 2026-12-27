@@ -311,10 +311,20 @@ export const CompareResend = () => {
             class="text-blue-400 hover:text-blue-300"
           >
             $1/mo custom domains
-          </a>{" "}
-          and{" "}
-          <a href="/compare" class="text-blue-400 hover:text-blue-300">
-            the full comparison
+          </a>
+          ,{" "}
+          <a
+            href="/compare/agentmail-vs-agentmail-to"
+            class="text-blue-400 hover:text-blue-300"
+          >
+            theagentmail.net vs agentmail.to
+          </a>
+          , and{" "}
+          <a
+            href="/compare/agentmail-vs-mailslurp"
+            class="text-blue-400 hover:text-blue-300"
+          >
+            AgentMail vs MailSlurp
           </a>
           .
         </p>
