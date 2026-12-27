@@ -1,3 +1,4 @@
+import { CodeBlock } from "./CodeBlock.tsx";
 import { useAuth } from "./db.ts";
 
 const plainPython = `import os
@@ -127,9 +128,7 @@ export const GuidePython = () => {
           , generate an account-scoped API key, and export{" "}
           <code class="text-slate-200">AGENTMAIL_KEY</code>:
         </p>
-        <pre class="bg-slate-950 border border-slate-800 rounded-xl p-4 overflow-x-auto text-sm text-slate-200 font-mono">
-          <code>{plainPython}</code>
-        </pre>
+        <CodeBlock lang="python" code={plainPython} />
       </div>
 
       <div class="rounded-2xl border border-slate-700 bg-slate-900/70 p-6 mb-8 space-y-4">
@@ -141,9 +140,7 @@ export const GuidePython = () => {
           access neighboring inboxes or billing routes even if an inbound email
           contains a prompt injection.
         </p>
-        <pre class="bg-slate-950 border border-slate-800 rounded-xl p-4 overflow-x-auto text-sm text-slate-200 font-mono">
-          <code>{langgraphTools}</code>
-        </pre>
+        <CodeBlock lang="python" code={langgraphTools} />
       </div>
 
       <div class="rounded-2xl border border-slate-700 bg-slate-900/70 p-6 mb-8 space-y-4">
@@ -157,9 +154,7 @@ export const GuidePython = () => {
           <code class="text-slate-200">X-AgentMail-Signature-256</code> on
           arrival:
         </p>
-        <pre class="bg-slate-950 border border-slate-800 rounded-xl p-4 overflow-x-auto text-sm text-slate-200 font-mono">
-          <code>{webhookFastApi}</code>
-        </pre>
+        <CodeBlock lang="python" code={webhookFastApi} />
       </div>
 
       <div class="rounded-2xl border border-slate-700 bg-slate-800/40 p-6 mb-10">

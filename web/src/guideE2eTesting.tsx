@@ -1,3 +1,4 @@
+import { CodeBlock } from "./CodeBlock.tsx";
 import { useAuth } from "./db.ts";
 
 const playwrightSnippet = `import { expect, test } from "@playwright/test";
@@ -165,9 +166,10 @@ export const GuideE2eTesting = () => {
 
   return (
     <div class="max-w-3xl mx-auto py-6">
-      <script type="application/ld+json">
-        {JSON.stringify(faqSchema)}
-      </script>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(faqSchema) }}
+      />
 
       <p class="font-mono text-xs uppercase tracking-[0.2em] text-blue-400 mb-3">
         E2E &amp; QA Email Testing Guide
@@ -205,9 +207,7 @@ export const GuideE2eTesting = () => {
           so your CI runner can read inbound emails and attachments without ever
           being able to send outbound mail:
         </p>
-        <pre class="bg-slate-950 border border-slate-800 rounded-xl p-4 overflow-x-auto text-sm text-slate-200 font-mono">
-          <code>{playwrightSnippet}</code>
-        </pre>
+        <CodeBlock lang="typescript" code={playwrightSnippet} />
       </div>
 
       <div class="rounded-2xl border border-slate-700 bg-slate-900/70 p-6 mb-8 space-y-4">
@@ -219,9 +219,7 @@ export const GuideE2eTesting = () => {
           the reset link also pulls the code your signup form expects, so the
           test finishes without a human copying digits out of a mailbox:
         </p>
-        <pre class="bg-slate-950 border border-slate-800 rounded-xl p-4 overflow-x-auto text-sm text-slate-200 font-mono">
-          <code>{playwrightOtpSnippet}</code>
-        </pre>
+        <CodeBlock lang="typescript" code={playwrightOtpSnippet} />
       </div>
 
       <div class="rounded-2xl border border-slate-700 bg-slate-900/70 p-6 mb-8 space-y-4">
@@ -232,9 +230,7 @@ export const GuideE2eTesting = () => {
           Works with plain <code class="text-slate-200">requests</code> and no
           vendor SDK:
         </p>
-        <pre class="bg-slate-950 border border-slate-800 rounded-xl p-4 overflow-x-auto text-sm text-slate-200 font-mono">
-          <code>{pythonSnippet}</code>
-        </pre>
+        <CodeBlock lang="python" code={pythonSnippet} />
       </div>
 
       <div class="rounded-2xl border border-slate-700 bg-slate-900/70 p-6 mb-8 space-y-4">
@@ -247,15 +243,22 @@ export const GuideE2eTesting = () => {
           staging app, read the activation email, and finish E2E verification
           end-to-end:
         </p>
-        <pre class="bg-slate-950 border border-slate-800 rounded-xl p-4 overflow-x-auto text-sm text-slate-200 font-mono">
-          <code>{mcpSnippet}</code>
-        </pre>
+        <CodeBlock lang="bash" code={mcpSnippet} />
       </div>
 
       <div class="mb-10">
-        <h2 class="text-xl font-semibold text-white mb-4">
+        <h2 class="text-xl font-semibold text-white mb-2">
           How AgentMail compares for E2E &amp; QA email testing
         </h2>
+        <p class="text-slate-400 text-sm mb-4">
+          Evaluating QA email suites? See our full{" "}
+          <a
+            href="/compare/agentmail-vs-mailosaur"
+            class="text-blue-400 hover:text-blue-300"
+          >
+            AgentMail vs Mailosaur &amp; MailSlurp comparison →
+          </a>
+        </p>
         <div class="overflow-x-auto rounded-2xl border border-slate-700 bg-slate-900/60">
           <table class="w-full text-left border-collapse text-sm">
             <thead>
@@ -298,6 +301,12 @@ export const GuideE2eTesting = () => {
           class="px-5 py-2.5 bg-blue-600 hover:bg-blue-500 text-white font-medium rounded-lg transition-colors"
         >
           Create a QA inbox →
+        </a>
+        <a
+          href="/compare/agentmail-vs-mailosaur"
+          class="px-5 py-2.5 border border-slate-600 hover:border-slate-400 text-slate-200 font-medium rounded-lg transition-colors"
+        >
+          Compare vs Mailosaur &amp; MailSlurp
         </a>
         <a
           href="/docs"

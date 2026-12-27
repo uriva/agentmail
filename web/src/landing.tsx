@@ -1,4 +1,5 @@
 import type { ComponentChildren } from "preact";
+import { CodeBlock } from "./CodeBlock.tsx";
 import { useAuth } from "./db.ts";
 import { planDetails } from "../../src/planData.ts";
 
@@ -26,12 +27,6 @@ const Eyebrow = ({ children }: { children: ComponentChildren }) => (
 
 const TerminalDot = ({ color }: { color: string }) => (
   <span class={`w-2.5 h-2.5 rounded-full ${color}`} />
-);
-
-const CodeBlock = ({ code, lang }: { code: string; lang: string }) => (
-  <pre class="overflow-x-auto text-[13px] leading-relaxed font-mono">
-    <code class={`language-${lang} text-slate-200`}>{code}</code>
-  </pre>
 );
 
 const curlExample = `curl -X POST \\
@@ -193,7 +188,7 @@ const Landing = () => {
               </span>
             </div>
             <div class="p-5">
-              <CodeBlock code={curlExample} lang="bash" />
+              <CodeBlock code={curlExample} lang="bash" embedded />
             </div>
             <div class="mx-5 mb-5 rounded-xl border border-white/10 bg-black/40 overflow-hidden">
               <div class="px-4 py-2.5 border-b border-white/10 flex items-center justify-between">
@@ -296,8 +291,8 @@ const Landing = () => {
                 <h3 class="text-white font-semibold text-lg mb-1">{c.t}</h3>
                 <p class="text-slate-400 text-sm">{c.d}</p>
               </div>
-              <div class="m-3 mt-1 rounded-xl bg-black/50 border border-white/5 p-4 flex-1">
-                <CodeBlock code={c.code} lang={c.lang} />
+              <div class="m-3 mt-1 rounded-xl bg-black/50 border border-white/5 p-4 flex-1 min-w-0">
+                <CodeBlock code={c.code} lang={c.lang} embedded />
               </div>
             </article>
           ))}
@@ -497,6 +492,7 @@ cd agentmail && cp .env.example .env
 deno task dev        # API on :8000
 deno task dev:web    # UI on :3000`}
                 lang="bash"
+                embedded
               />
             </div>
           </div>

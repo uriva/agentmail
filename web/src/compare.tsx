@@ -99,10 +99,10 @@ const alternatives = [
   },
   {
     name: "Mailosaur & MailSlurp",
-    bestFor: "Dedicated QA/E2E email testing suites.",
-    tradeoff: "Typically $15–$100/mo closed-source subscriptions; AgentMail handles OTP/magic-link E2E tests for $1/mo with read-only CI keys.",
-    href: "/guides/e2e-email-testing",
-    cta: "E2E testing guide →",
+    bestFor: "Dedicated QA/E2E email & SMS testing suites.",
+    tradeoff: "Typically $15–$100+/mo closed-source subscriptions; AgentMail handles OTP/magic-link E2E tests for $1/mo with read-only CI keys.",
+    href: "/compare/agentmail-vs-mailosaur",
+    cta: "Read AgentMail vs Mailosaur →",
   },
   {
     name: "agentmail.to",

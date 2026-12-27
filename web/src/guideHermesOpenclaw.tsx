@@ -1,3 +1,4 @@
+import { CodeBlock } from "./CodeBlock.tsx";
 import { useAuth } from "./db.ts";
 
 const hermesPluginInstall = `# Install the official plugin from the Hermes Plugin Marketplace
@@ -80,9 +81,7 @@ export const GuideHermesOpenclaw = () => {
             <code class="text-white">pre_tool_call</code> approval prompt before
             creating persistent webhooks:
           </p>
-          <pre class="bg-slate-950 border border-slate-800 rounded-xl p-4 overflow-x-auto text-sm text-slate-200 font-mono">
-            <code>{hermesPluginInstall}</code>
-          </pre>
+          <CodeBlock lang="bash" code={hermesPluginInstall} />
         </div>
 
         <div>
@@ -95,9 +94,7 @@ export const GuideHermesOpenclaw = () => {
             <code class="text-white">AGENTMAIL_KEY</code>) to connect directly
             to our remote MCP endpoint:
           </p>
-          <pre class="bg-slate-950 border border-slate-800 rounded-xl p-4 overflow-x-auto text-sm text-slate-200 font-mono">
-            <code>{hermesYaml}</code>
-          </pre>
+          <CodeBlock lang="yaml" code={hermesYaml} />
         </div>
 
         <div>
@@ -109,12 +106,8 @@ export const GuideHermesOpenclaw = () => {
             <code class="text-white">theagentmail</code> skill from GitHub or
             our well-known endpoint:
           </p>
-          <pre class="bg-slate-950 border border-slate-800 rounded-xl p-4 overflow-x-auto text-sm text-slate-200 font-mono mb-3">
-            <code>{skillsInstall}</code>
-          </pre>
-          <pre class="bg-slate-950 border border-slate-800 rounded-xl p-4 overflow-x-auto text-sm text-slate-200 font-mono">
-            <code>{hermesWellKnown}</code>
-          </pre>
+          <CodeBlock lang="bash" code={skillsInstall} className="mb-3" />
+          <CodeBlock lang="bash" code={hermesWellKnown} />
         </div>
       </div>
 
