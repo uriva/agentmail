@@ -66,6 +66,53 @@ const rows = [
   ],
 ] as const;
 
+const scaleRows = [
+  ["10 inboxes", "$10/mo", "$20/mo (Developer, 10 included)", "Save $10/mo"],
+  [
+    "100 inboxes",
+    "$100/mo",
+    "$200/mo (Developer + 90 × $2, or Startup)",
+    "Save $100/mo",
+  ],
+  [
+    "1,000 inboxes",
+    "$1,000/mo",
+    "$1,900/mo (Startup + 850 × $2)",
+    "Save $900/mo",
+  ],
+] as const;
+
+const alternatives = [
+  {
+    name: "Resend Inbound",
+    bestFor: "Building your own transactional or mailbox stack from raw send/receive APIs.",
+    tradeoff: "AgentMail runs on Resend underneath, adding isolated mailboxes, Remote MCP, signed webhooks, attachment URLs, and abuse guards.",
+    href: "/compare/agentmail-vs-resend",
+    cta: "Read AgentMail vs Resend →",
+  },
+  {
+    name: "Nylas",
+    bestFor: "Enterprise apps syncing users' existing Gmail/Outlook mail, calendars, and contacts via OAuth.",
+    tradeoff: "Custom/per-connected-account pricing; AgentMail provisions new dedicated agent-owned mailboxes at flat $1/mo.",
+    href: "/compare/agentmail-vs-resend",
+    cta: "See full matrix →",
+  },
+  {
+    name: "Mailosaur & MailSlurp",
+    bestFor: "Dedicated QA/E2E email testing suites.",
+    tradeoff: "Typically $15–$100/mo closed-source subscriptions; AgentMail handles OTP/magic-link E2E tests for $1/mo with read-only CI keys.",
+    href: "/guides/e2e-email-testing",
+    cta: "E2E testing guide →",
+  },
+  {
+    name: "agentmail.to",
+    bestFor: "1–3 free closed-source hobby inboxes.",
+    tradeoff: "Free tier includes branding footer; paid plans jump to $20/mo (10) and $200/mo (150) + $2/extra. AgentMail stays flat at $1/mo with custom domains at $1/mo.",
+    href: "/guides/custom-domains",
+    cta: "Custom domains guide →",
+  },
+] as const;
+
 const faqs = [
   {
     q: "How is theagentmail.net different from agentmail.to?",
@@ -97,9 +144,10 @@ export const Compare = () => {
 
   return (
     <div class="max-w-4xl mx-auto py-6">
-      <script type="application/ld+json">
-        {JSON.stringify(compareFaqSchema)}
-      </script>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(compareFaqSchema) }}
+      />
 
       <div class="mb-10">
         <p class="font-mono text-xs uppercase tracking-[0.2em] text-blue-400 mb-3">
@@ -169,6 +217,77 @@ export const Compare = () => {
             blasts before leaving the server, protecting deliverability for
             legitimate agent workflows.
           </p>
+        </div>
+      </div>
+
+      <div class="mb-12">
+        <h2 class="text-2xl font-bold text-white mb-2">
+          10 / 100 / 1,000 inbox pricing math
+        </h2>
+        <p class="text-slate-400 text-sm mb-4">
+          Compare flat {planDetails.rental.priceDisplay}/mo prepaid pricing on{" "}
+          <span class="font-mono text-slate-200">theagentmail.net</span> against{" "}
+          <span class="font-mono text-slate-200">agentmail.to</span>. See the
+          full breakdown in{" "}
+          <a
+            href="/compare/agentmail-vs-resend"
+            class="text-blue-400 hover:text-blue-300"
+          >
+            AgentMail vs Resend vs Nylas
+          </a>
+          .
+        </p>
+        <div class="overflow-x-auto rounded-2xl border border-slate-700 bg-slate-900/60">
+          <table class="w-full text-left border-collapse text-sm">
+            <thead>
+              <tr class="border-b border-slate-700 bg-slate-800/60">
+                <th class="p-3.5 text-slate-400 font-medium">Scale</th>
+                <th class="p-3.5 text-blue-400 font-semibold">
+                  theagentmail.net
+                </th>
+                <th class="p-3.5 text-slate-300 font-medium">agentmail.to</th>
+                <th class="p-3.5 text-emerald-400 font-medium">Savings</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-800">
+              {scaleRows.map(([scale, ours, theirs, savings]) => (
+                <tr key={scale} class="hover:bg-slate-800/30">
+                  <td class="p-3.5 text-slate-200 font-medium">{scale}</td>
+                  <td class="p-3.5 text-white font-semibold">{ours}</td>
+                  <td class="p-3.5 text-slate-400">{theirs}</td>
+                  <td class="p-3.5 text-emerald-400 font-medium">{savings}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="mb-12">
+        <h2 class="text-2xl font-bold text-white mb-4">
+          How AgentMail compares to alternatives
+        </h2>
+        <div class="grid sm:grid-cols-2 gap-4">
+          {alternatives.map((alt) => (
+            <div
+              key={alt.name}
+              class="rounded-xl border border-slate-700 bg-slate-900/60 p-5 flex flex-col"
+            >
+              <h3 class="text-white font-semibold mb-1.5">{alt.name}</h3>
+              <p class="text-slate-300 text-xs leading-relaxed mb-2">
+                <strong>Best for:</strong> {alt.bestFor}
+              </p>
+              <p class="text-slate-400 text-xs leading-relaxed mb-3 flex-1">
+                {alt.tradeoff}
+              </p>
+              <a
+                href={alt.href}
+                class="text-blue-400 hover:text-blue-300 text-xs font-medium"
+              >
+                {alt.cta}
+              </a>
+            </div>
+          ))}
         </div>
       </div>
 

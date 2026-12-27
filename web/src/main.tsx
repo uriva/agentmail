@@ -8,6 +8,8 @@ import { Privacy } from "./privacy.tsx";
 import { Terms } from "./terms.tsx";
 import { Pricing } from "./pricing.tsx";
 import { Compare } from "./compare.tsx";
+import { CompareResend } from "./compareResend.tsx";
+import { GuideCustomDomains } from "./guideCustomDomains.tsx";
 import { GuideMcp } from "./guideMcp.tsx";
 import { GuideHermesOpenclaw } from "./guideHermesOpenclaw.tsx";
 import { GuidePython } from "./guidePython.tsx";
@@ -101,6 +103,8 @@ const App = () => (
           <Route path="/terms" component={Terms} />
           <Route path="/pricing" component={Pricing} />
           <Route path="/compare" component={Compare} />
+          <Route path="/compare/agentmail-vs-resend" component={CompareResend} />
+          <Route path="/guides/custom-domains" component={GuideCustomDomains} />
           <Route path="/guides/mcp" component={GuideMcp} />
           <Route path="/guides/hermes-openclaw" component={GuideHermesOpenclaw} />
           <Route path="/guides/python" component={GuidePython} />

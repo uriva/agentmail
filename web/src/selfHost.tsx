@@ -1,12 +1,36 @@
+import { CodeBlock } from "./CodeBlock.tsx";
 import { useAuth } from "./db.ts";
 
-const cloneSteps = `git clone https://github.com/uriva/agentmail.git
+const mockQuickstart = `git clone https://github.com/uriva/agentmail.git
 cd agentmail
 
-# Zero-dependency local mock mode (no InstantDB/Resend/GCS required)
-deno task dev:mock   # API + MCP on :8000 with seeded read-only & read-write keys
+# Boot API + MCP on http://localhost:8000 (in-memory DB, attachments & mock Resend)
+deno task dev:mock
 
-# Typecheck & run all tests
+# Seeded credentials printed on startup (from src/localMock.ts):
+#   Mailbox:                 agent@theagentmail.net
+#   Org key (read_write):    am_mock_org_00000000000000000000000000000001
+#   Account key (read_write): am_mock_rw_00000000000000000000000000000002
+#   Account key (read-only): am_mock_ro_00000000000000000000000000000003
+#   INBOUND_WEBHOOK_SECRET:  mock-inbound-secret
+
+# List seeded welcome message with the read-only key
+curl -H "Authorization: Bearer am_mock_ro_00000000000000000000000000000003" \\
+  http://localhost:8000/v1/messages
+
+# Verify MCP tools/list omits send_email for read-only keys
+curl -X POST http://localhost:8000/mcp \\
+  -H "Authorization: Bearer am_mock_ro_00000000000000000000000000000003" \\
+  -H "Content-Type: application/json" \\
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
+
+# Send a mock outbound email with the read-write key
+curl -X POST http://localhost:8000/v1/messages \\
+  -H "Authorization: Bearer am_mock_rw_00000000000000000000000000000002" \\
+  -H "Content-Type: application/json" \\
+  -d '{"to":["qa@example.com"],"subject":"Mock test","text":"No Resend key needed."}'`;
+
+const cloneSteps = `# Typecheck & run all tests
 deno task check && deno task test
 
 # Run locally against your own InstantDB + Resend
@@ -54,12 +78,26 @@ export const SelfHost = () => {
       </div>
 
       <div class="rounded-2xl border border-slate-700 bg-slate-900/70 p-6 mb-8">
+        <h2 class="text-lg font-semibold text-white mb-2">
+          Local mock quickstart (zero external credentials)
+        </h2>
+        <p class="text-slate-400 text-sm leading-relaxed mb-4">
+          <code class="text-white">deno task dev:mock</code> boots the API and
+          MCP server on <code class="text-white">:8000</code> with an in-memory
+          InstantDB instance, in-memory attachment storage (seeded with{" "}
+          <code class="text-white">welcome.txt</code>), mock outbound delivery,
+          and pre-seeded keys — no InstantDB, Resend, or GCS account required.
+          Override the inbound webhook secret with{" "}
+          <code class="text-white">INBOUND_WEBHOOK_SECRET</code>.
+        </p>
+        <CodeBlock code={mockQuickstart} />
+      </div>
+
+      <div class="rounded-2xl border border-slate-700 bg-slate-900/70 p-6 mb-8">
         <h2 class="text-lg font-semibold text-white mb-3">
           Deploy on your own domain
         </h2>
-        <pre class="bg-slate-950 border border-slate-800 rounded-xl p-4 overflow-x-auto text-sm text-slate-200 font-mono mb-4">
-          <code>{cloneSteps}</code>
-        </pre>
+        <CodeBlock code={cloneSteps} className="mb-4" />
         <p class="text-slate-400 text-sm leading-relaxed">
           Set <code class="text-white">EMAIL_DOMAIN</code> in{" "}
           <code class="text-white">.env</code> and point your Resend inbound

@@ -8,6 +8,8 @@
 - Docs: https://theagentmail.net/docs
 - Pricing: https://theagentmail.net/pricing
 - Comparison (vs agentmail.to & DIY): https://theagentmail.net/compare
+- Comparison (vs Resend, Nylas & 1,000-inbox pricing): https://theagentmail.net/compare/agentmail-vs-resend
+- Custom Domains Guide ($1/mo, zero footer): https://theagentmail.net/guides/custom-domains
 - Source Code (MIT): https://github.com/uriva/agentmail
 - Support: support@theagentmail.net
 
