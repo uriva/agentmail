@@ -1,6 +1,6 @@
 import { useEffect, useState } from "preact/hooks";
 import { useInfiniteQuery } from "./db.ts";
-import { buildEmailIframeSrcDoc } from "./sanitizeHtml.ts";
+import { buildEmailIframeSrcDoc, hasRemoteImages } from "./sanitizeHtml.ts";
 
 export const BlockedVerificationBanner = ({
   onTopup,
@@ -46,6 +46,9 @@ export const AccountMessagesList = ({
     null,
   );
   const [copiedAddress, setCopiedAddress] = useState(false);
+  const [remoteImagesAllowedIds, setRemoteImagesAllowedIds] = useState<
+    ReadonlySet<string>
+  >(() => new Set());
 
   const handleCopyAddress = async () => {
     import("posthog-js").then(({ posthog }) => {
@@ -309,13 +312,38 @@ export const AccountMessagesList = ({
                           )
                           : msg.bodyHtml
                           ? (
-                            <iframe
-                              title="Email message content"
-                              sandbox="allow-popups allow-popups-to-escape-sandbox"
-                              referrerPolicy="no-referrer"
-                              srcDoc={buildEmailIframeSrcDoc(msg.bodyHtml)}
-                              class="w-full min-h-[220px] rounded border border-slate-800 bg-slate-950/50"
-                            />
+                            <div class="space-y-2">
+                              {!remoteImagesAllowedIds.has(msg.id) &&
+                                hasRemoteImages(msg.bodyHtml) && (
+                                <div class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded bg-slate-800/70 border border-slate-700 text-xs text-slate-300">
+                                  <span>
+                                    Remote images are blocked to protect your
+                                    privacy.
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setRemoteImagesAllowedIds((prev) =>
+                                        new Set([...prev, msg.id])
+                                      )}
+                                    class="px-2 py-0.5 bg-slate-700 hover:bg-slate-600 text-white rounded transition-colors flex-shrink-0"
+                                  >
+                                    Load remote images
+                                  </button>
+                                </div>
+                              )}
+                              <iframe
+                                title="Email message content"
+                                sandbox="allow-popups allow-popups-to-escape-sandbox"
+                                referrerPolicy="no-referrer"
+                                srcDoc={buildEmailIframeSrcDoc(msg.bodyHtml, {
+                                  allowRemoteImages: remoteImagesAllowedIds.has(
+                                    msg.id,
+                                  ),
+                                })}
+                                class="w-full min-h-[220px] rounded border border-slate-800 bg-slate-950/50"
+                              />
+                            </div>
                           )
                           : msg.bodyText
                           ? (

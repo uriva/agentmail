@@ -415,6 +415,66 @@ export const baseSecurityHeaders: Record<string, string> = {
   "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
 };
 
+const defaultInstantConnectSources = [
+  "https://api.instantdb.com",
+  "wss://api.instantdb.com",
+] as const;
+
+const parseOriginSources = (rawUri: string): readonly string[] => {
+  const trimmed = rawUri.trim();
+  if (!trimmed) return [];
+  try {
+    const url = new URL(trimmed);
+    if (url.protocol === "http:" || url.protocol === "https:") {
+      const wsProtocol = url.protocol === "http:" ? "ws:" : "wss:";
+      return [url.origin, `${wsProtocol}//${url.host}`];
+    }
+    if (url.protocol === "ws:" || url.protocol === "wss:") {
+      return [`${url.protocol}//${url.host}`];
+    }
+    return [];
+  } catch {
+    return [];
+  }
+};
+
+export const buildHtmlContentSecurityPolicy = (
+  instantApiUri?: string,
+  instantWsUri?: string,
+): string => {
+  const connectSources = Array.from(
+    new Set([
+      "'self'",
+      "https://api.theagentmail.net",
+      ...defaultInstantConnectSources,
+      ...parseOriginSources(
+        instantApiUri ?? Deno.env.get("INSTANT_API_URI") ?? "",
+      ),
+      ...parseOriginSources(
+        instantWsUri ?? Deno.env.get("INSTANT_WS_URI") ?? "",
+      ),
+      "https://us.i.posthog.com",
+      "https://us-assets.i.posthog.com",
+    ]),
+  ).join(" ");
+
+  return [
+    "default-src 'self'",
+    "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://us-assets.i.posthog.com",
+    "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net",
+    // Allow https/http images at the parent level so opting into "Load remote images"
+    // inside srcdoc email iframes is not blocked by inherited parent CSP; the iframe
+    // itself enforces img-src 'none' by default.
+    "img-src 'self' data: https: http:",
+    "font-src 'self' data:",
+    `connect-src ${connectSources}`,
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+  ].join("; ");
+};
+
 const prodDashboardOrigins = new Set([
   "https://theagentmail.net",
   "https://www.theagentmail.net",
@@ -801,11 +861,15 @@ const serveStaticFile = async (
   try {
     const data = await Deno.readFile(filePath);
     const isAsset = filePath.includes("/assets/");
+    const contentType = getContentType(filePath);
     return new Response(data, {
       status,
       headers: {
         ...baseSecurityHeaders,
-        "content-type": getContentType(filePath),
+        ...(contentType.toLowerCase().startsWith("text/html")
+          ? { "Content-Security-Policy": buildHtmlContentSecurityPolicy() }
+          : {}),
+        "content-type": contentType,
         ...(isAsset
           ? { "cache-control": "public, max-age=31536000, immutable" }
           : { "cache-control": "no-cache" }),

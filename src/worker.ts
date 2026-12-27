@@ -1,4 +1,9 @@
-import { baseSecurityHeaders, handleRequest, isApiPath } from "./main.ts";
+import {
+  baseSecurityHeaders,
+  buildHtmlContentSecurityPolicy,
+  handleRequest,
+  isApiPath,
+} from "./main.ts";
 import { setSecurityGuardNamespace } from "./security.ts";
 import { SecurityGuardDO } from "./securityDO.ts";
 import { runBillingRenewalCheck } from "./services/billingCron.ts";
@@ -28,6 +33,9 @@ export const attachSecurityHeaders = (
 ): Response => {
   const headers = new Headers(res.headers);
   Object.entries(baseSecurityHeaders).forEach(([k, v]) => headers.set(k, v));
+  if (headers.get("content-type")?.toLowerCase().startsWith("text/html")) {
+    headers.set("Content-Security-Policy", buildHtmlContentSecurityPolicy());
+  }
   if (noIndex) {
     headers.set("X-Robots-Tag", "noindex, follow");
   }
