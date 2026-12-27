@@ -84,6 +84,11 @@ const _schema = i.schema({
       frozenAt: i.number().optional(),
       warningEmailSentAt: i.number().optional(),
     }),
+    releasedAddresses: i.entity({
+      address: i.string().unique().indexed(),
+      organizationId: i.string().indexed(),
+      releasedAt: i.number().indexed(),
+    }),
   },
   links: {
     orgAccounts: {

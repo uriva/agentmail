@@ -130,7 +130,21 @@ export const sanitizeEmailHtml = (rawHtml: string): string => {
   return doc.body.innerHTML;
 };
 
-export const buildEmailIframeSrcDoc = (rawHtml: string): string => {
+const remoteImgTagPattern =
+  /<img\b[^>]*\bsrc\s*=\s*(?:"\s*(?:https?:)?\/\/|'\s*(?:https?:)?\/\/|(?:https?:)?\/\/)/i;
+const remoteCssUrlPattern = /url\(\s*(?:"|')?\s*(?:https?:)?\/\//i;
+
+export const hasRemoteImages = (html: string): boolean =>
+  Boolean(html) &&
+  (remoteImgTagPattern.test(html) || remoteCssUrlPattern.test(html));
+
+export const buildEmailIframeSrcDoc = (
+  rawHtml: string,
+  options?: { readonly allowRemoteImages?: boolean },
+): string => {
   const safeBody = sanitizeEmailHtml(rawHtml);
-  return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src https: http:; style-src 'unsafe-inline'"><style>:root{color-scheme:dark;}body{margin:0;padding:4px;font-family:ui-sans-serif,system-ui,-apple-system,sans-serif;font-size:14px;line-height:1.5;color:#e2e8f0;background:transparent;word-break:break-word;}a{color:#60a5fa;}blockquote{border-left:2px solid #475569;margin:8px 0;padding-left:12px;color:#94a3b8;}pre,code{background:#0f172a;padding:2px 4px;border-radius:4px;overflow-x:auto;}img{max-width:100%;height:auto;}</style></head><body>${safeBody}</body></html>`;
+  const imgSrc = options?.allowRemoteImages
+    ? "img-src https: http:"
+    : "img-src 'none'";
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; ${imgSrc}; style-src 'unsafe-inline'"><style>:root{color-scheme:dark;}body{margin:0;padding:4px;font-family:ui-sans-serif,system-ui,-apple-system,sans-serif;font-size:14px;line-height:1.5;color:#e2e8f0;background:transparent;word-break:break-word;}a{color:#60a5fa;}blockquote{border-left:2px solid #475569;margin:8px 0;padding-left:12px;color:#94a3b8;}pre,code{background:#0f172a;padding:2px 4px;border-radius:4px;overflow-x:auto;}img{max-width:100%;height:auto;}</style></head><body>${safeBody}</body></html>`;
 };

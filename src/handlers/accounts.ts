@@ -315,6 +315,25 @@ const isReservedOrSuspicious = (
   );
 };
 
+const checkReleasedAddress = async (
+  address: string,
+  orgId: string,
+): Promise<Response | null> => {
+  const normalizedAddress = address.trim().toLowerCase();
+  const { releasedAddresses } = await db.query({
+    releasedAddresses: { $: { where: { address: normalizedAddress } } },
+  });
+  const tombstone = releasedAddresses[0];
+  if (!tombstone) return null;
+  const error = tombstone.organizationId === orgId
+    ? "This email address was previously deleted by your organization and cannot be reused"
+    : "This email address is no longer available";
+  return Response.json(
+    { error, code: "ADDRESS_RELEASED" },
+    { status: 409 },
+  );
+};
+
 const createAccount = async (
   req: Request,
   _params: Record<string, string>,
@@ -435,6 +454,11 @@ const createAccount = async (
         },
         { status: 409 },
       );
+    }
+
+    if (isSharedDomainAddress(address)) {
+      const releasedResponse = await checkReleasedAddress(address, orgId);
+      if (releasedResponse) return releasedResponse;
     }
 
     const currentBalance = org.balance ?? 0;
@@ -783,36 +807,63 @@ const deleteAccount = async (
       { status: 400 },
     );
   }
-  const { accounts } = await db.query({
-    accounts: {
-      $: {
-        where: { id: params.accountId, "organization.id": orgId },
-        fields: ["address"],
+  const accountId = params.accountId;
+
+  const result = await withKeyedLock(`org:${orgId}`, async () => {
+    const { accounts } = await db.query({
+      accounts: {
+        $: {
+          where: { id: accountId, "organization.id": orgId },
+          fields: ["address"],
+        },
+        messages: {
+          $: { fields: ["id"] },
+          attachments: { $: { fields: ["storageKey"] } },
+        },
       },
-      messages: {
-        $: { fields: ["id"] },
-        attachments: { $: { fields: ["storageKey"] } },
-      },
-    },
+    });
+    const account = accounts[0];
+    if (!account) return null;
+
+    const storageKeys = (account.messages ?? []).flatMap((m) =>
+      (m.attachments ?? []).map((a) => a.storageKey).filter(Boolean)
+    );
+    const normalizedAddress = account.address.trim().toLowerCase();
+    const shouldTombstone = isSharedDomainAddress(normalizedAddress);
+    const existingTombstones = shouldTombstone
+      ? (await db.query({
+        releasedAddresses: { $: { where: { address: normalizedAddress } } },
+      })).releasedAddresses
+      : [];
+
+    await db.transact([
+      db.tx.accounts[account.id]!.delete(),
+      ...(shouldTombstone && existingTombstones.length === 0
+        ? [
+          db.tx.releasedAddresses[id()]!.update({
+            address: normalizedAddress,
+            organizationId: orgId,
+            releasedAt: Date.now(),
+          }),
+        ]
+        : []),
+    ]);
+
+    return { accountId: account.id, storageKeys };
   });
-  const account = accounts[0];
-  if (!account) {
+
+  if (!result) {
     return Response.json(
       { error: "Account not found", code: "NOT_FOUND" },
       { status: 404 },
     );
   }
 
-  const storageKeys = (account.messages ?? []).flatMap((m) =>
-    (m.attachments ?? []).map((a) => a.storageKey).filter(Boolean)
-  );
-  if (storageKeys.length > 0 && Deno.env.get("DENO_ENV") !== "test") {
-    await Promise.allSettled(storageKeys.map((key) => deleteFile(key)));
+  if (result.storageKeys.length > 0 && Deno.env.get("DENO_ENV") !== "test") {
+    await Promise.allSettled(result.storageKeys.map((key) => deleteFile(key)));
   }
 
-  await db.transact([db.tx.accounts[account.id]!.delete()]);
-
-  captureEvent(orgId, "account_deleted", { accountId: account.id });
+  captureEvent(orgId, "account_deleted", { accountId: result.accountId });
 
   return new Response(null, { status: 204 });
 };
