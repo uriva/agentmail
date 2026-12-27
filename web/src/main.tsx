@@ -1,5 +1,12 @@
 import hydrate from "preact-iso/hydrate";
-import { ErrorBoundary, LocationProvider, Route, Router } from "preact-iso";
+import {
+  ErrorBoundary,
+  LocationProvider,
+  Route,
+  Router,
+  useLocation,
+} from "preact-iso";
+import { useEffect, useRef } from "preact/hooks";
 import { Login } from "./login.tsx";
 import { Dashboard } from "./dashboard.tsx";
 import { Landing } from "./landing.tsx";
@@ -18,24 +25,27 @@ import { SelfHost } from "./selfHost.tsx";
 import { BlogSharedDomain } from "./blogSharedDomain.tsx";
 import { Header } from "./header.tsx";
 import { useAuth } from "./db.ts";
+import { shouldAutoCapturePageview } from "./onboardingUx.ts";
+import { getPosthog } from "./posthog.ts";
 import "./app.css";
 
-if (typeof window !== "undefined") {
-  // deno-lint-ignore no-explicit-any
-  const posthogKey: string = (import.meta as any).env?.VITE_POSTHOG_KEY ?? "";
-  if (posthogKey) {
-    import("posthog-js").then(({ posthog }) => {
-      posthog.init(posthogKey, {
-        api_host: "https://us.i.posthog.com",
-        capture_pageview: "history_change",
-        capture_pageleave: true,
-        autocapture: false,
-        disable_session_recording: true,
-        persistence: "memory",
-      });
+const PageviewTracker = () => {
+  const { path, url } = useLocation();
+  const lastTrackedUrl = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!shouldAutoCapturePageview(path) || lastTrackedUrl.current === url) {
+      return;
+    }
+    lastTrackedUrl.current = url;
+    getPosthog().then((posthog) => {
+      if (!posthog) return;
+      posthog.capture("$pageview");
     });
-  }
-}
+  }, [path, url]);
+
+  return null;
+};
 
 const NotFound = () => (
   <div class="flex items-center justify-center min-h-[60vh]">
@@ -69,6 +79,14 @@ const NotFound = () => (
 
 const AppPage = () => {
   const { isLoading, error, user } = useAuth();
+  const { url, route } = useLocation();
+
+  useEffect(() => {
+    if (!isLoading && (error || !user)) {
+      route(`/login?next=${encodeURIComponent(url)}`, true);
+    }
+  }, [isLoading, error, user, url, route]);
+
   if (isLoading) {
     return (
       <div class="flex items-center justify-center h-64">
@@ -76,17 +94,13 @@ const AppPage = () => {
       </div>
     );
   }
-  if (error || !user) {
-    window.location.href = `/login?next=${
-      encodeURIComponent(window.location.pathname + window.location.search)
-    }`;
-    return null;
-  }
+  if (error || !user) return null;
   return <Dashboard />;
 };
 
 const App = () => (
   <ErrorBoundary>
+    <PageviewTracker />
     <div class="min-h-full flex flex-col">
       <Header />
       <main class="flex-1 max-w-6xl mx-auto w-full px-4 py-8">

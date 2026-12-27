@@ -1,5 +1,8 @@
 import { useEffect, useState } from "preact/hooks";
+import { CodeBlock } from "./CodeBlock.tsx";
 import { useInfiniteQuery } from "./db.ts";
+import { buildTestEmailMailto, checkMessagesCurl } from "./onboardingUx.ts";
+import { getPosthog } from "./posthog.ts";
 import { buildEmailIframeSrcDoc, hasRemoteImages } from "./sanitizeHtml.ts";
 
 export const BlockedVerificationBanner = ({
@@ -34,6 +37,7 @@ export const AccountMessagesList = ({
   isPaid,
   onTopup,
   topupLoading,
+  onSendEmail,
 }: {
   accountId: string;
   accountAddress: string;
@@ -41,6 +45,7 @@ export const AccountMessagesList = ({
   isPaid?: boolean;
   onTopup?: () => void;
   topupLoading?: boolean;
+  onSendEmail?: () => void;
 }) => {
   const [expandedMessageId, setExpandedMessageId] = useState<string | null>(
     null,
@@ -51,7 +56,8 @@ export const AccountMessagesList = ({
   >(() => new Set());
 
   const handleCopyAddress = async () => {
-    import("posthog-js").then(({ posthog }) => {
+    getPosthog().then((posthog) => {
+      if (!posthog) return;
       posthog.capture("inbox_address_copied", {
         org_id: orgId,
         mailbox_id: accountId,
@@ -64,6 +70,17 @@ export const AccountMessagesList = ({
       setTimeout(() => setCopiedAddress(false), 2000);
     } catch {
     }
+  };
+
+  const handleMailtoClick = () => {
+    getPosthog().then((posthog) => {
+      if (!posthog) return;
+      posthog.capture("inbox_mailto_clicked", {
+        org_id: orgId,
+        mailbox_id: accountId,
+        source: "empty_messages",
+      });
+    });
   };
 
   const { data, isLoading, error, loadNextPage, canLoadNextPage, retry } =
@@ -93,7 +110,8 @@ export const AccountMessagesList = ({
     (data?.messages || []).length === 0;
   useEffect(() => {
     if (showsEmptyGuidance) {
-      import("posthog-js").then(({ posthog }) => {
+      getPosthog().then((posthog) => {
+        if (!posthog) return;
         posthog.capture("empty_messages_guidance_shown", {
           org_id: orgId,
           mailbox_id: accountId,
@@ -151,7 +169,7 @@ export const AccountMessagesList = ({
       {messages.length === 0
         ? (
           <div class="py-4 space-y-3">
-            <p class="text-slate-500 text-center">
+            <p class="text-slate-400 text-sm text-center">
               No messages yet. Send a normal email to this address, then keep
               Messages open to watch it arrive.
             </p>
@@ -166,6 +184,32 @@ export const AccountMessagesList = ({
               >
                 {copiedAddress ? "Copied" : "Copy address"}
               </button>
+              <a
+                href={buildTestEmailMailto(accountAddress)}
+                onClick={handleMailtoClick}
+                class="px-2.5 py-1.5 bg-blue-600 hover:bg-blue-500 text-white text-xs rounded transition-colors flex-shrink-0"
+              >
+                Open in mail app
+              </a>
+              {onSendEmail && (
+                <button
+                  type="button"
+                  onClick={onSendEmail}
+                  class="px-2.5 py-1.5 bg-emerald-700 hover:bg-emerald-600 text-white text-xs rounded transition-colors flex-shrink-0"
+                >
+                  Send from this inbox
+                </button>
+              )}
+            </div>
+            <div class="max-w-xl mx-auto pt-1 space-y-1.5">
+              <div class="text-xs text-slate-500">
+                Or poll your inbox via API:
+              </div>
+              <CodeBlock
+                code={checkMessagesCurl}
+                lang="bash"
+                className="text-left"
+              />
             </div>
           </div>
         )

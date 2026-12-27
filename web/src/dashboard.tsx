@@ -1,5 +1,5 @@
 import type { ComponentChildren } from "preact";
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { useAuth, useQuery } from "./db.ts";
 import {
   AccountMessagesList,
@@ -17,7 +17,14 @@ import {
 } from "./apiKeyPanel.ts";
 import type { ApiKeyPanel } from "./apiKeyPanel.ts";
 import { CustomDomainsSection } from "./CustomDomainsSection.tsx";
+import {
+  buildTestEmailMailto,
+  defaultOrgName,
+  shouldAutoCreateDefaultOrg,
+  testEmailSubject,
+} from "./onboardingUx.ts";
 import { PhoneVerification } from "./PhoneVerification.tsx";
+import { getPosthog } from "./posthog.ts";
 
 // @ts-ignore: Vite injects import.meta.env at build time
 const API_BASE: string = import.meta.env?.VITE_API_BASE_URL ?? "";
@@ -103,7 +110,8 @@ const captureCheckoutSyncFailed = (
   reason: string,
   orgId?: string,
 ) => {
-  import("posthog-js").then(({ posthog }) => {
+  getPosthog().then((posthog) => {
+    if (!posthog) return;
     posthog.capture("checkout_sync_failed", {
       flow,
       reason,
@@ -519,6 +527,7 @@ const countBlockedByAccount = (
 const AccountsList = ({
   orgId,
   userToken,
+  userEmail,
   isAdmin,
   isPaid,
   trialAvailable,
@@ -527,6 +536,7 @@ const AccountsList = ({
 }: {
   orgId: string;
   userToken: string;
+  userEmail?: string;
   isAdmin?: boolean;
   isPaid?: boolean;
   trialAvailable?: boolean;
@@ -620,7 +630,8 @@ const AccountsList = ({
     address: string;
     source: "ready_panel" | "mailbox_card";
   }) => {
-    import("posthog-js").then(({ posthog }) => {
+    getPosthog().then((posthog) => {
+      if (!posthog) return;
       posthog.capture("inbox_address_copied", {
         org_id: orgId,
         mailbox_id: accountId,
@@ -633,6 +644,17 @@ const AccountsList = ({
       setTimeout(() => setCopiedAddressFor(null), 2000);
     } catch {
     }
+  };
+
+  const handleReadyPanelMailtoClick = (accountId: string) => {
+    getPosthog().then((posthog) => {
+      if (!posthog) return;
+      posthog.capture("inbox_mailto_clicked", {
+        org_id: orgId,
+        mailbox_id: accountId,
+        source: "ready_panel",
+      });
+    });
   };
 
   const handleDeleteAccount = async (accountId: string) => {
@@ -1157,7 +1179,7 @@ const AccountsList = ({
                           <div class="text-emerald-300 text-sm font-medium">
                             Your inbox is ready
                           </div>
-                          <div class="flex items-center gap-2">
+                          <div class="flex items-center gap-2 flex-wrap">
                             <code class="flex-1 min-w-0 bg-slate-950/60 text-emerald-100 px-3 py-2 rounded font-mono text-xs break-all">
                               {account.address}
                             </code>
@@ -1175,6 +1197,14 @@ const AccountsList = ({
                                 ? "Copied"
                                 : "Copy address"}
                             </button>
+                            <a
+                              href={buildTestEmailMailto(account.address)}
+                              onClick={() =>
+                                handleReadyPanelMailtoClick(account.id)}
+                              class="px-2.5 py-1.5 bg-blue-600 hover:bg-blue-500 text-white text-xs rounded transition-colors flex-shrink-0"
+                            >
+                              Open in mail app
+                            </a>
                           </div>
                           <p class="text-xs text-slate-300">
                             Send a normal email to this address, then open
@@ -1206,6 +1236,7 @@ const AccountsList = ({
                         fromAddress={account.address}
                         userToken={userToken}
                         orgId={orgId}
+                        userEmail={userEmail}
                         onSent={() => setUsageRefreshKey((k) => k + 1)}
                         onDone={() => setSendingFor(null)}
                       />
@@ -1237,6 +1268,9 @@ const AccountsList = ({
                         isPaid={isPaid}
                         onTopup={isAdmin ? undefined : handleQuickTopup}
                         topupLoading={topupLoading}
+                        onSendEmail={isOverDailySend || isOverMonthlySend
+                          ? undefined
+                          : () => setSendingFor(account.id)}
                       />
                     )}
                   </div>
@@ -1646,6 +1680,7 @@ const SendMessageForm = ({
   fromAddress,
   userToken,
   orgId,
+  userEmail,
   onSent,
   onDone,
 }: {
@@ -1653,6 +1688,7 @@ const SendMessageForm = ({
   fromAddress: string;
   userToken: string;
   orgId: string;
+  userEmail?: string;
   onSent?: () => void;
   onDone: () => void;
 }) => {
@@ -1710,8 +1746,23 @@ const SendMessageForm = ({
 
   return (
     <div class="mt-2 p-4 bg-slate-900/50 border border-slate-700 rounded-lg space-y-3">
-      <div class="text-xs text-slate-400">
-        From: <span class="text-white font-mono">{fromAddress}</span>
+      <div class="flex items-center justify-between gap-2 flex-wrap">
+        <div class="text-xs text-slate-400">
+          From: <span class="text-white font-mono">{fromAddress}</span>
+        </div>
+        {userEmail && !to.trim() && (
+          <button
+            type="button"
+            onClick={() => {
+              setTo(userEmail);
+              if (!subject.trim()) setSubject(testEmailSubject);
+            }}
+            title={userEmail}
+            class="text-xs px-2.5 py-1 rounded-full bg-blue-950/60 hover:bg-blue-900/70 border border-blue-700/60 text-blue-200 transition-colors"
+          >
+            Send to myself
+          </button>
+        )}
       </div>
       <input
         type="text"
@@ -2196,11 +2247,14 @@ const Dashboard = () => {
   const [checkoutSyncError, setCheckoutSyncError] = useState<string | null>(
     null,
   );
+  const autoCreateOrgAttemptedRef = useRef(false);
 
   useEffect(() => {
     if (!user?.id) return;
-    import("posthog-js").then(({ posthog }) => {
+    getPosthog().then((posthog) => {
+      if (!posthog) return;
       posthog.identify(user.id);
+      posthog.capture("$pageview");
     });
   }, [user?.id]);
 
@@ -2283,9 +2337,8 @@ const Dashboard = () => {
       ? selectedOrgId
       : orgs[0]?.id ?? null;
 
-  const handleCreateOrg = async () => {
+  const createOrg = async (name: string) => {
     if (!user?.refresh_token) return;
-    const name = newOrgName.trim() || `${user.email}'s Org`;
     setCreatingOrg(true);
     setOrgError(null);
     try {
@@ -2311,6 +2364,37 @@ const Dashboard = () => {
       setCreatingOrg(false);
     }
   };
+
+  const handleCreateOrg = () => createOrg(newOrgName.trim() || defaultOrgName);
+
+  useEffect(() => {
+    if (
+      !shouldAutoCreateDefaultOrg({
+        isLoadingOrgs: isLoading,
+        hasOrgLoadError: Boolean(orgLoadError),
+        hasOrgData: data !== undefined,
+        orgCount: orgs.length,
+        checkingPhone,
+        syncingOnboarding,
+        phoneVerified,
+        hasUserToken: Boolean(userToken),
+        alreadyAttempted: autoCreateOrgAttemptedRef.current,
+      })
+    ) {
+      return;
+    }
+    autoCreateOrgAttemptedRef.current = true;
+    createOrg(defaultOrgName);
+  }, [
+    isLoading,
+    orgLoadError,
+    data,
+    orgs.length,
+    checkingPhone,
+    syncingOnboarding,
+    phoneVerified,
+    userToken,
+  ]);
 
   if (isLoading || checkingPhone || syncingOnboarding) {
     return (
@@ -2371,8 +2455,16 @@ const Dashboard = () => {
     );
   }
 
-  // No orgs yet -- show welcome
+  // No orgs yet -- auto-creating default org or manual fallback on error
   if (orgs.length === 0) {
+    if (creatingOrg && !orgError) {
+      return (
+        <div class="flex items-center justify-center h-64 gap-3 text-slate-400">
+          <Spinner />
+          <span>Setting up your workspace...</span>
+        </div>
+      );
+    }
     return (
       <div class="text-center py-16">
         {checkoutSyncError && (
@@ -2477,6 +2569,7 @@ const Dashboard = () => {
           <AccountsList
             orgId={activeOrgId}
             userToken={userToken}
+            userEmail={user?.email ?? undefined}
             isAdmin={isOrgAdmin}
             isPaid={isActiveOrgPaid}
             trialAvailable={isTrialAvailable}

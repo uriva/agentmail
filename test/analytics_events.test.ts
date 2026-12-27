@@ -178,13 +178,24 @@ Deno.test("mailbox and inbound analytics include only organization and mailbox i
       dashboardPageSource.includes('posthog.capture("inbox_address_copied"'),
     );
     assert(dashboardPageSource.includes('source: "ready_panel"'));
+    assert(
+      dashboardPageSource.includes('posthog.capture("inbox_mailto_clicked"'),
+    );
     assert(dashboardSource.includes('posthog.capture("inbox_address_copied"'));
+    assert(dashboardSource.includes('posthog.capture("inbox_mailto_clicked"'));
     assert(dashboardSource.includes('source: "empty_messages"'));
     assert(
       dashboardSource.includes(
         'posthog.capture("empty_messages_guidance_shown"',
       ),
     );
+    const loginSource = await Deno.readTextFile("web/src/login.tsx");
+    assert(loginSource.includes('"login_code_sent"'));
+    assert(loginSource.includes('"login_code_resent"'));
+    assert(loginSource.includes('posthog.capture("login_verified")'));
+    const posthogSource = await Deno.readTextFile("web/src/posthog.ts");
+    assert(posthogSource.includes('persistence: "sessionStorage"'));
+    assert(posthogSource.includes("capture_pageview: false"));
   } finally {
     setCaptureEventForTests();
     const messageResults = await Promise.all(
