@@ -181,6 +181,11 @@ Deno.test("mailbox and inbound analytics include only organization and mailbox i
     assert(
       dashboardPageSource.includes('posthog.capture("inbox_mailto_clicked"'),
     );
+    assert(dashboardPageSource.includes('"api_key_copied"'));
+    assert(dashboardPageSource.includes('"mcp_config_copied"'));
+    assert(dashboardPageSource.includes('"agent_prompt_copied"'));
+    assert(dashboardPageSource.includes('"curl_snippet_copied"'));
+    assert(dashboardPageSource.includes('"topup_cta_clicked"'));
     assert(dashboardSource.includes('posthog.capture("inbox_address_copied"'));
     assert(dashboardSource.includes('posthog.capture("inbox_mailto_clicked"'));
     assert(dashboardSource.includes('source: "empty_messages"'));

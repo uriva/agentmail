@@ -1,11 +1,18 @@
 import { assert, assertEquals } from "@std/assert";
 import {
+  defaultEmailDomain,
+  validateMailboxDraft,
+} from "../web/src/mailboxAddress.ts";
+import {
+  buildApiKeyCurl,
   buildTestEmailMailto,
   checkMessagesCurl,
+  defaultOrgName,
   phonePrefixHint,
   sanitizeNextPath,
   shouldAutoCapturePageview,
   shouldAutoCreateDefaultOrg,
+  suggestMailboxLocalPart,
   testEmailBody,
   testEmailSubject,
   validatePhoneInput,
@@ -145,4 +152,113 @@ Deno.test("shouldAutoCreateDefaultOrg requires verified phone, loaded empty orgs
     shouldAutoCreateDefaultOrg({ ...readyState, alreadyAttempted: true }),
     false,
   );
+});
+
+Deno.test("buildApiKeyCurl builds POST send-to-self for read_write and GET list for read", () => {
+  const sendCmd = buildApiKeyCurl({
+    apiKey: "am_test_rw_123",
+    address: "  agent-k7m2@theagentmail.net  ",
+    scope: "read_write",
+  });
+  assertEquals(
+    sendCmd,
+    `curl -X POST https://api.theagentmail.net/v1/messages -H 'Authorization: Bearer am_test_rw_123' -H 'Content-Type: application/json' -d '${
+      JSON.stringify({
+        to: ["agent-k7m2@theagentmail.net"],
+        subject: testEmailSubject,
+        text: testEmailBody,
+      })
+    }'`,
+  );
+
+  const readCmd = buildApiKeyCurl({
+    apiKey: "am_test_ro_456",
+    address: "agent-k7m2@theagentmail.net",
+    scope: "read",
+  });
+  assertEquals(
+    readCmd,
+    "curl -H 'Authorization: Bearer am_test_ro_456' https://api.theagentmail.net/v1/messages",
+  );
+  assert(!readCmd.includes("-X POST"));
+});
+
+Deno.test("buildApiKeyCurl safely escapes single quotes and shell metacharacters", () => {
+  const sendCmd = buildApiKeyCurl({
+    apiKey: "am_key'$(whoami)",
+    address: "o'bot+$(id)@example.test",
+    scope: "read_write",
+  });
+  assert(
+    sendCmd.includes(
+      `-H 'Authorization: Bearer am_key'\\''$(whoami)'`,
+    ),
+  );
+  assert(
+    sendCmd.includes(
+      `"to":["o'\\''bot+$(id)@example.test"]`,
+    ),
+  );
+
+  const readCmd = buildApiKeyCurl({
+    apiKey: "am_ro'`id`",
+    address: "agent@theagentmail.net",
+    scope: "read",
+  });
+  assertEquals(
+    readCmd,
+    "curl -H 'Authorization: Bearer am_ro'\\''`id`' https://api.theagentmail.net/v1/messages",
+  );
+});
+
+Deno.test("suggestMailboxLocalPart returns valid, non-reserved editable local-parts", () => {
+  const fixedZero = () => 0;
+  assertEquals(suggestMailboxLocalPart(undefined, fixedZero), "agent-bbbb");
+  assertEquals(suggestMailboxLocalPart("", fixedZero), "agent-bbbb");
+  assertEquals(
+    suggestMailboxLocalPart(defaultOrgName, fixedZero),
+    "agent-bbbb",
+  );
+  assertEquals(
+    suggestMailboxLocalPart("Acme Labs", fixedZero),
+    "acme-labs-bbbb",
+  );
+  assertEquals(
+    suggestMailboxLocalPart("  Support & Billing!  ", fixedZero),
+    "agent-bbbb",
+  );
+  assertEquals(
+    suggestMailboxLocalPart("Curious AI", fixedZero),
+    "agent-bbbb",
+  );
+  assertEquals(suggestMailboxLocalPart("🚀✨", fixedZero), "agent-bbbb");
+  assertEquals(
+    suggestMailboxLocalPart(
+      "Very Long Organization Name Exceeding Limit",
+      fixedZero,
+    ),
+    "very-long-organizati-bbbb",
+  );
+
+  const candidates = [
+    suggestMailboxLocalPart(),
+    suggestMailboxLocalPart(defaultOrgName),
+    suggestMailboxLocalPart("Acme Labs"),
+    suggestMailboxLocalPart("Admin Support Security"),
+    suggestMailboxLocalPart("   "),
+  ];
+  candidates.forEach((candidate) => {
+    const validation = validateMailboxDraft({
+      rawAddress: candidate,
+      displayName: "",
+      selectedDomain: defaultEmailDomain,
+      verifiedCustomDomains: [],
+      isAdmin: false,
+    });
+    assertEquals(
+      validation.ok,
+      true,
+      `expected suggestion "${candidate}" to pass mailbox validation`,
+    );
+  });
 });

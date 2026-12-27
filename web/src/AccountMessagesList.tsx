@@ -203,7 +203,8 @@ export const AccountMessagesList = ({
             </div>
             <div class="max-w-xl mx-auto pt-1 space-y-1.5">
               <div class="text-xs text-slate-500">
-                Or poll your inbox via API:
+                Or run Copy test curl in API Key above, or poll your inbox via
+                API:
               </div>
               <CodeBlock
                 code={checkMessagesCurl}
