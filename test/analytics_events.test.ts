@@ -186,6 +186,26 @@ Deno.test("mailbox and inbound analytics include only organization and mailbox i
     assert(dashboardPageSource.includes('"agent_prompt_copied"'));
     assert(dashboardPageSource.includes('"curl_snippet_copied"'));
     assert(dashboardPageSource.includes('"topup_cta_clicked"'));
+    assert(dashboardPageSource.includes('"zero_mailbox_hero_create_clicked"'));
+    assert(dashboardPageSource.includes("Create your first inbox"));
+    assert(
+      dashboardPageSource.includes(
+        "Free 30-day trial · ready to receive email in 1 second",
+      ),
+    );
+    const phoneVerificationSource = await Deno.readTextFile(
+      "web/src/PhoneVerification.tsx",
+    );
+    assert(phoneVerificationSource.includes('"phone_verification_viewed"'));
+    assert(phoneVerificationSource.includes('"skip_sms_clicked"'));
+    assert(phoneVerificationSource.includes('"blocked_region"'));
+    assert(phoneVerificationSource.includes('"error_banner"'));
+    assert(phoneVerificationSource.includes('"secondary_link"'));
+    assert(
+      phoneVerificationSource.includes(
+        "Continue with $5 prepaid deposit (skip SMS)",
+      ),
+    );
     assert(dashboardSource.includes('posthog.capture("inbox_address_copied"'));
     assert(dashboardSource.includes('posthog.capture("inbox_mailto_clicked"'));
     assert(dashboardSource.includes('source: "empty_messages"'));

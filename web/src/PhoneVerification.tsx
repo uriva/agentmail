@@ -1,14 +1,77 @@
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import {
   phonePrefixHint,
   resendCooldownSeconds,
   validatePhoneInput,
 } from "./onboardingUx.ts";
+import { getPosthog } from "./posthog.ts";
 
 export { validatePhoneInput };
 
 // @ts-ignore: Vite injects import.meta.env at build time
-const API_BASE: string = import.meta.env.VITE_API_BASE_URL ?? "";
+const API_BASE: string = import.meta.env?.VITE_API_BASE_URL ?? "";
+
+export type SkipSmsSource =
+  | "blocked_region"
+  | "error_banner"
+  | "secondary_link";
+
+const highCostSmsRegionPattern =
+  /high[-_\s]?cost\s+sms\s+region|sms\s+verification\s+is\s+not\s+available\s+for\s+this\s+region/i;
+
+export const isHighCostSmsRegionError = ({
+  code,
+  error,
+}: {
+  readonly code?: unknown;
+  readonly error?: unknown;
+}): boolean =>
+  code === "HIGH_COST_SMS_REGION" ||
+  (typeof error === "string" && highCostSmsRegionPattern.test(error));
+
+const capturePhoneEvent = (
+  event: string,
+  properties?: Record<string, string>,
+) => {
+  getPosthog().then((posthog) => {
+    if (!posthog) return;
+    posthog.capture(event, properties);
+  });
+};
+
+const BlockedRegionCallout = ({
+  disabled,
+  skippingWithDeposit,
+  onSkipWithDeposit,
+}: {
+  disabled: boolean;
+  skippingWithDeposit: boolean;
+  onSkipWithDeposit: () => void;
+}) => (
+  <div class="mb-5 p-4 bg-emerald-950/50 border-2 border-emerald-500/60 rounded-xl shadow-md shadow-emerald-950/30">
+    <div class="text-sm font-semibold text-white mb-1.5">
+      Continue without SMS verification
+    </div>
+    <p class="text-xs text-emerald-100/90 leading-relaxed mb-3.5">
+      SMS verification isn&apos;t available for this country code. Your $5 goes
+      100% into your balance (5 inbox-months, no subscription) and unlocks
+      verification emails right away.
+    </p>
+    <button
+      type="button"
+      onClick={onSkipWithDeposit}
+      disabled={disabled}
+      class="w-full py-2.5 px-4 bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-600 disabled:cursor-not-allowed text-white rounded-lg font-semibold text-sm transition-colors shadow-sm"
+    >
+      {skippingWithDeposit
+        ? "Opening Stripe Checkout..."
+        : "Continue with $5 prepaid deposit (skip SMS)"}
+    </button>
+    <p class="text-[11px] text-emerald-200/75 text-center mt-2">
+      One-time payment via card or USDC &middot; never expires
+    </p>
+  </div>
+);
 
 export const PhoneVerification = ({
   userToken,
@@ -21,6 +84,7 @@ export const PhoneVerification = ({
   const [code, setCode] = useState("");
   const [step, setStep] = useState<"phone" | "code">("phone");
   const [error, setError] = useState("");
+  const [blockedRegion, setBlockedRegion] = useState(false);
   const [notice, setNotice] = useState("");
   const [loading, setLoading] = useState(false);
   const [resendCooldown, setResendCooldown] = useState(0);
@@ -30,8 +94,13 @@ export const PhoneVerification = ({
       new URLSearchParams(window.location.search).get("checkout") ===
         "cancelled",
   );
+  const viewedRef = useRef(false);
 
   useEffect(() => {
+    if (!viewedRef.current) {
+      viewedRef.current = true;
+      capturePhoneEvent("phone_verification_viewed");
+    }
     if (checkoutCancelled) {
       window.history.replaceState({}, "", window.location.pathname);
     }
@@ -49,7 +118,8 @@ export const PhoneVerification = ({
   const missingPlusHint = phone.trim().length > 0 &&
     !phone.trim().startsWith("+");
 
-  const startSkipPhoneDeposit = async () => {
+  const startSkipPhoneDeposit = async (source: SkipSmsSource) => {
+    capturePhoneEvent("skip_sms_clicked", { source });
     setSkippingWithDeposit(true);
     setError("");
     try {
@@ -87,6 +157,7 @@ export const PhoneVerification = ({
     setLoading(true);
     setError("");
     setNotice("");
+    setBlockedRegion(false);
     try {
       const res = await fetch(`${API_BASE}/v1/phone/send-code`, {
         method: "POST",
@@ -98,6 +169,10 @@ export const PhoneVerification = ({
       });
       const data = await res.json();
       if (!res.ok) {
+        if (isHighCostSmsRegionError(data)) {
+          setBlockedRegion(true);
+          return;
+        }
         throw new Error(data.error || "Failed to send SMS code");
       }
       setStep("code");
@@ -107,8 +182,9 @@ export const PhoneVerification = ({
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to send SMS code");
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   };
 
   const verifyPhoneCode = async () => {
@@ -141,7 +217,7 @@ export const PhoneVerification = ({
 
   return (
     <div class="flex items-center justify-center min-h-[60vh]">
-      <div class="w-full max-w-sm bg-slate-800 rounded-xl p-8 border border-slate-700">
+      <div class="w-full max-w-md bg-slate-800 rounded-xl p-8 border border-slate-700">
         <div class="flex items-center space-x-3 mb-4">
           <div class="w-10 h-10 rounded-full bg-blue-500/20 text-blue-400 flex items-center justify-center font-bold text-lg">
             📱
@@ -174,19 +250,29 @@ export const PhoneVerification = ({
           </div>
         )}
 
+        {blockedRegion && (
+          <BlockedRegionCallout
+            disabled={loading || skippingWithDeposit}
+            skippingWithDeposit={skippingWithDeposit}
+            onSkipWithDeposit={() => startSkipPhoneDeposit("blocked_region")}
+          />
+        )}
+
         {error && (
           <div class="mb-4 p-3 bg-red-900/30 border border-red-700 rounded-lg text-red-300 text-sm">
             <p>{error}</p>
-            <button
-              type="button"
-              onClick={startSkipPhoneDeposit}
-              disabled={loading || skippingWithDeposit}
-              class="mt-2 text-xs font-medium text-emerald-300 hover:text-emerald-200 underline disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              {skippingWithDeposit
-                ? "Opening Stripe Checkout..."
-                : "Skip SMS with a $5.00 prepaid deposit →"}
-            </button>
+            {!blockedRegion && (
+              <button
+                type="button"
+                onClick={() => startSkipPhoneDeposit("error_banner")}
+                disabled={loading || skippingWithDeposit}
+                class="mt-2 text-xs font-medium text-emerald-300 hover:text-emerald-200 underline disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {skippingWithDeposit
+                  ? "Opening Stripe Checkout..."
+                  : "Skip SMS with a $5.00 prepaid deposit →"}
+              </button>
+            )}
           </div>
         )}
 
@@ -200,7 +286,9 @@ export const PhoneVerification = ({
           ? (
             <div>
               <label class="block text-sm text-slate-300 mb-1">
-                Mobile Phone Number
+                {blockedRegion
+                  ? "Or try a different mobile number"
+                  : "Mobile Phone Number"}
               </label>
               <input
                 type="tel"
@@ -222,9 +310,17 @@ export const PhoneVerification = ({
               <button
                 onClick={() => sendPhoneCode(false)}
                 disabled={loading || !phone}
-                class="w-full py-2 px-4 bg-blue-600 hover:bg-blue-500 disabled:bg-slate-600 disabled:cursor-not-allowed text-white rounded-lg font-medium transition-colors"
+                class={`w-full py-2 px-4 disabled:bg-slate-600 disabled:cursor-not-allowed text-white rounded-lg font-medium transition-colors ${
+                  blockedRegion
+                    ? "bg-slate-700 hover:bg-slate-600 text-sm"
+                    : "bg-blue-600 hover:bg-blue-500"
+                }`}
               >
-                {loading ? "Sending SMS..." : "Send One-Time Code"}
+                {loading
+                  ? "Sending SMS..."
+                  : blockedRegion
+                  ? "Try Another Number"
+                  : "Send One-Time Code"}
               </button>
               <p class="text-xs text-slate-400 mt-4 leading-relaxed">
                 One-time SMS verification code via Twilio; standard message
@@ -298,26 +394,28 @@ export const PhoneVerification = ({
             </div>
           )}
 
-        <div class="mt-6 pt-5 border-t border-slate-700/80">
-          <div class="text-xs font-medium text-slate-300 mb-1.5">
-            Prefer not to share a phone number?
+        {!blockedRegion && (
+          <div class="mt-6 pt-5 border-t border-slate-700/80">
+            <div class="text-xs font-medium text-slate-300 mb-1.5">
+              Prefer not to share a phone number?
+            </div>
+            <p class="text-xs text-slate-400 mb-3 leading-relaxed">
+              Skip SMS verification with a $5 prepaid deposit via card or crypto
+              (USDC). Gives you 5 mailbox-months at $1/mo (never expires) and
+              unlocks OTP &amp; signup emails right away.
+            </p>
+            <button
+              type="button"
+              onClick={() => startSkipPhoneDeposit("secondary_link")}
+              disabled={loading || skippingWithDeposit}
+              class="w-full py-2 px-4 bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-600 disabled:cursor-not-allowed text-white rounded-lg font-medium text-sm transition-colors"
+            >
+              {skippingWithDeposit
+                ? "Opening Stripe Checkout..."
+                : "Deposit $5.00 to Skip SMS"}
+            </button>
           </div>
-          <p class="text-xs text-slate-400 mb-3 leading-relaxed">
-            Skip SMS verification with a $5 prepaid deposit via card or crypto
-            (USDC). Gives you 5 mailbox-months at $1/mo (never expires) and
-            unlocks OTP &amp; signup emails right away.
-          </p>
-          <button
-            type="button"
-            onClick={startSkipPhoneDeposit}
-            disabled={loading || skippingWithDeposit}
-            class="w-full py-2 px-4 bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-600 disabled:cursor-not-allowed text-white rounded-lg font-medium text-sm transition-colors"
-          >
-            {skippingWithDeposit
-              ? "Opening Stripe Checkout..."
-              : "Deposit $5.00 to Skip SMS"}
-          </button>
-        </div>
+        )}
       </div>
     </div>
   );

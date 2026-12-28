@@ -1,8 +1,10 @@
 import { assert, assertEquals } from "@std/assert";
+import { highCostSmsRegionError } from "../src/handlers/phoneVerification.ts";
 import {
   defaultEmailDomain,
   validateMailboxDraft,
 } from "../web/src/mailboxAddress.ts";
+import { isHighCostSmsRegionError } from "../web/src/PhoneVerification.tsx";
 import {
   buildApiKeyCurl,
   buildTestEmailMailto,
@@ -261,4 +263,41 @@ Deno.test("suggestMailboxLocalPart returns valid, non-reserved editable local-pa
       `expected suggestion "${candidate}" to pass mailbox validation`,
     );
   });
+});
+
+Deno.test("isHighCostSmsRegionError matches API code and region-block messages", () => {
+  assertEquals(
+    isHighCostSmsRegionError({ code: "HIGH_COST_SMS_REGION" }),
+    true,
+  );
+  assertEquals(
+    isHighCostSmsRegionError({
+      code: "HIGH_COST_SMS_REGION",
+      error: highCostSmsRegionError,
+    }),
+    true,
+  );
+  assertEquals(
+    isHighCostSmsRegionError({ error: highCostSmsRegionError }),
+    true,
+  );
+  assertEquals(
+    isHighCostSmsRegionError({ error: "Blocked: high-cost SMS region" }),
+    true,
+  );
+  assertEquals(
+    isHighCostSmsRegionError({
+      code: "RATE_LIMITED",
+      error: "Too many verification SMS requests for this account.",
+    }),
+    false,
+  );
+  assertEquals(
+    isHighCostSmsRegionError({
+      code: "PHONE_ALREADY_USED",
+      error: "This phone number is already linked to another account",
+    }),
+    false,
+  );
+  assertEquals(isHighCostSmsRegionError({}), false);
 });
