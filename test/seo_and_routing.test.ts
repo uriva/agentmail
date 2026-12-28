@@ -274,13 +274,15 @@ Deno.test("SEO & routing: sitemap, llms.txt, internal links, and prerendered com
     )
   );
 
-  const newCompareRoutes = [
+  const faqPrerenderRoutes = [
+    "/pricing",
+    "/compare",
     "/compare/agentmail-vs-mailslurp",
     "/compare/agentmail-vs-agentmail-to",
   ];
   const allExist = (
     await Promise.all(
-      newCompareRoutes.map((r) => exists(`web/dist${r}/index.html`)),
+      faqPrerenderRoutes.map((r) => exists(`web/dist${r}/index.html`)),
     )
   ).every(Boolean);
 
@@ -288,7 +290,7 @@ Deno.test("SEO & routing: sitemap, llms.txt, internal links, and prerendered com
     const seenTitles = new Set<string>();
     const pagesToCheck = [
       ["/", "web/dist/index.html"],
-      ...newCompareRoutes.map((r) => [r, `web/dist${r}/index.html`] as const),
+      ...faqPrerenderRoutes.map((r) => [r, `web/dist${r}/index.html`] as const),
     ];
 
     await Promise.all(
@@ -339,5 +341,19 @@ Deno.test("SEO & routing: sitemap, llms.txt, internal links, and prerendered com
         );
       }),
     );
+
+    const [pricingHtml, compareHtml] = await Promise.all([
+      readText("web/dist/pricing/index.html"),
+      readText("web/dist/compare/index.html"),
+    ]);
+    assert(pricingHtml.includes("$1/month per inbox"));
+    assert(pricingHtml.includes("$5 prepaid minimum"));
+    assert(pricingHtml.includes("1,000 = $1,000/mo"));
+    assert(pricingHtml.includes("10,000 inboxes"));
+    assert(compareHtml.includes("AgentMail Alternatives"));
+    assert(compareHtml.includes("theagentmail.net"));
+    assert(compareHtml.includes("Mailosaur"));
+    assert(compareHtml.includes("MailSlurp"));
+    assert(compareHtml.includes("Resend"));
   }
 });

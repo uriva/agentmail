@@ -160,17 +160,23 @@ export const Compare = () => {
 
       <div class="mb-10">
         <p class="font-mono text-xs uppercase tracking-[0.2em] text-blue-400 mb-3">
-          Compare
+          Compare · AgentMail Alternatives
         </p>
         <h1 class="display-serif text-4xl sm:text-5xl text-white mb-4">
-          Open-source agent email, half the price.
+          AgentMail Alternatives: theagentmail.net vs agentmail.to, Mailosaur,
+          MailSlurp &amp; Resend.
         </h1>
-        <p class="text-slate-400 text-lg max-w-2xl leading-relaxed">
-          If you want dedicated email inboxes for AI agents without a $200/mo
-          platform tier, closed-source lock-in, or giving an agent your personal
-          Gmail, here is how{" "}
-          <span class="font-mono text-slate-200">theagentmail.net</span>{" "}
-          compares.
+        <p class="text-slate-400 text-lg max-w-3xl leading-relaxed">
+          Comparing AgentMail alternatives for AI agents and E2E email testing?
+          Open-source AgentMail at{" "}
+          <span class="font-mono text-slate-200">theagentmail.net</span> (MIT)
+          costs{" "}
+          <strong class="text-white">
+            {planDetails.rental.priceDisplay}/mo prepaid
+          </strong>{" "}
+          ({planDetails.topup.priceDisplay} minimum, no subscription) instead of
+          $20–$100+/mo SaaS tiers from agentmail.to, Mailosaur, MailSlurp, or
+          DIY Resend stacks.
         </p>
       </div>
 

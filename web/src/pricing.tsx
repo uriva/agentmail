@@ -1,56 +1,103 @@
 import { useAuth } from "./db.ts";
 import { planDetails } from "../../src/planData.ts";
 
+const { trial, rental, topup, limits } = planDetails;
+
+const volumeTiers = [
+  { count: 1, note: `$${topup.minAmountDollars} prepaid covers 5 months` },
+  { count: 10, note: "10,000 sends & 10,000 receives/mo" },
+  { count: 100, note: "100,000 sends & 100,000 receives/mo" },
+  { count: 1000, note: "1,000,000 sends & 1,000,000 receives/mo" },
+  { count: 10000, note: "Flat linear rate · no platform fee" },
+] as const;
+
+const pricingFaqs = [
+  {
+    q: `How does AgentMail's ${rental.priceDisplay}/month prepaid billing work?`,
+    a: `There is no monthly subscription or platform fee. Add a ${topup.priceDisplay} minimum prepaid deposit (card or crypto/USDC via Stripe Checkout) and your funds never expire. Each active mailbox deducts ${rental.priceDisplay}/month (5 mailbox-months per ${topup.priceDisplay} deposit) and includes ${rental.sendsDisplay}, ${rental.receivesDisplay}, real-time webhooks (up to 5 per mailbox), and attachments.`,
+  },
+  {
+    q: "What does AgentMail cost for 100, 1,000, or 10,000 inboxes?",
+    a: `Pricing is strictly linear at ${rental.priceDisplay}/month per active inbox with zero platform fees: 100 inboxes = $100/mo, 1,000 inboxes = $1,000/mo, and 10,000 inboxes = $10,000/mo. Every paid inbox includes ${rental.sendsDisplay} and ${rental.receivesDisplay}. For higher sending volume, email support@theagentmail.net or self-host the MIT-licensed stack.`,
+  },
+  {
+    q: `How does the free ${limits.trialDays}-day trial work, and how do verification emails unlock?`,
+    a: `${trial.summary} You can also skip SMS verification directly with a ${topup.priceDisplay} prepaid deposit (card or USDC), which immediately unlocks inbound signup, OTP, and activation emails for all future messages.`,
+  },
+  {
+    q: "How much do custom domains cost on AgentMail?",
+    a: `Custom domains cost $${limits.customDomainMonthlyCostDollars}/month per domain (up to 5 custom domains per org) on paid accounts, deducted from the same ${topup.priceDisplay} minimum prepaid balance with zero branding footer and a ${limits.customDomainGraceDays}-day renewal grace period. Mailboxes on your custom domain still cost ${rental.priceDisplay}/month each.`,
+  },
+] as const;
+
+const pricingFaqSchema = {
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  mainEntity: pricingFaqs.map((f) => ({
+    "@type": "Question",
+    name: f.q,
+    acceptedAnswer: { "@type": "Answer", text: f.a },
+  })),
+};
+
 const Pricing = () => {
   const { user } = useAuth();
   const ctaHref = user ? "/app" : "/login";
 
   return (
     <div class="max-w-3xl mx-auto">
-      <h1 class="text-3xl font-bold text-white mb-4 text-center">Pricing</h1>
-      <p class="text-slate-400 text-center mb-10 max-w-xl mx-auto">
-        Simple, transparent pricing for AI agents. Rent an inbox for $1/month —
-        no platform fees, no lock-in, 100% open source (MIT).
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(pricingFaqSchema) }}
+      />
+      <h1 class="text-3xl font-bold text-white mb-4 text-center">
+        AgentMail Pricing
+      </h1>
+      <p class="text-slate-400 text-center mb-10 max-w-2xl mx-auto">
+        Free {limits.trialDays}-day trial, then {rental.priceDisplay}/month per
+        active inbox and ${limits.customDomainMonthlyCostDollars}/month custom
+        domains from a {topup.priceDisplay} prepaid minimum (no subscription,
+        funds never expire). 100% open source (MIT).
       </p>
       <div class="grid sm:grid-cols-2 gap-6 max-w-2xl mx-auto">
         <div class="bg-slate-800/50 border border-slate-700 rounded-xl p-8 flex flex-col">
           <div class="text-slate-400 text-sm uppercase tracking-wide mb-2">
-            {planDetails.trial.name}
+            {trial.name}
           </div>
           <div class="text-4xl font-bold text-white mb-1">
-            {planDetails.trial.priceDisplay}
+            {trial.priceDisplay}
           </div>
           <div class="text-slate-500 text-sm mb-6">
-            for {planDetails.trial.durationMonths} month
+            for {trial.durationMonths} month
           </div>
           <ul class="text-slate-300 text-sm space-y-3 mb-8">
-            {planDetails.trial.features.map((f) => <li key={f}>{f}</li>)}
+            {trial.features.map((f) => <li key={f}>{f}</li>)}
           </ul>
           <a
             href={ctaHref}
             class="mt-auto text-center px-5 py-2.5 rounded-lg border border-slate-600 hover:border-slate-400 text-slate-100 font-medium transition-colors"
           >
-            Start 30-day free trial →
+            Start {limits.trialDays}-day free trial →
           </a>
         </div>
         <div class="bg-slate-800/50 border border-blue-600 rounded-xl p-8 flex flex-col">
           <div class="text-blue-400 text-sm uppercase tracking-wide mb-2">
-            {planDetails.rental.name}
+            {rental.name}
           </div>
           <div class="text-4xl font-bold text-white mb-1">
-            {planDetails.rental.priceDisplay}
+            {rental.priceDisplay}
           </div>
           <div class="text-slate-500 text-sm mb-6">
-            {planDetails.rental.periodDisplayLong}
+            {rental.periodDisplayLong}
           </div>
           <ul class="text-slate-300 text-sm space-y-3 mb-6">
-            {planDetails.rental.features.map((f) => <li key={f}>{f}</li>)}
+            {rental.features.map((f) => <li key={f}>{f}</li>)}
           </ul>
           <a
             href={ctaHref}
             class="mt-auto text-center px-5 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-medium transition-colors shadow-sm"
           >
-            Get started ($5 prepaid) →
+            Get started ({topup.priceDisplay} prepaid) →
           </a>
           <p class="text-slate-400 text-xs mt-4">
             Need higher sending volume? Contact{" "}
@@ -61,6 +108,54 @@ const Pricing = () => {
               support@theagentmail.net
             </a>
           </p>
+        </div>
+      </div>
+      <div class="mt-8 bg-slate-800/30 border border-slate-700 rounded-xl p-6 max-w-2xl mx-auto">
+        <h2 class="text-white font-medium mb-1 text-center">
+          Linear volume pricing (100 / 1,000 / 10,000 inboxes)
+        </h2>
+        <p class="text-slate-400 text-xs text-center mb-4">
+          Flat {rental.priceDisplay}/month per active inbox — no platform fees,
+          no tier jumps, pause anytime.
+        </p>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-sm">
+            <thead>
+              <tr class="border-b border-slate-700 text-slate-400">
+                <th class="py-2 pr-4 font-medium">Active inboxes</th>
+                <th class="py-2 pr-4 font-medium">Monthly cost</th>
+                <th class="py-2 font-medium">Included capacity</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-800">
+              {volumeTiers.map(({ count, note }) => (
+                <tr key={count}>
+                  <td class="py-2.5 pr-4 text-slate-200 font-medium">
+                    {count.toLocaleString()}{" "}
+                    {count === 1 ? "inbox" : "inboxes"}
+                  </td>
+                  <td class="py-2.5 pr-4 text-blue-400 font-semibold">
+                    ${(count * limits.mailboxMonthlyCostDollars).toLocaleString()}
+                    /mo
+                  </td>
+                  <td class="py-2.5 text-slate-400 text-xs">{note}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div class="mt-8 bg-slate-800/30 border border-slate-700 rounded-xl p-6 max-w-2xl mx-auto">
+        <h2 class="text-white font-medium mb-4 text-center">
+          Pricing FAQ
+        </h2>
+        <div class="divide-y divide-slate-800">
+          {pricingFaqs.map((f) => (
+            <div key={f.q} class="py-4 first:pt-0 last:pb-0">
+              <h3 class="text-slate-100 text-sm font-medium mb-1.5">{f.q}</h3>
+              <p class="text-slate-400 text-xs leading-relaxed">{f.a}</p>
+            </div>
+          ))}
         </div>
       </div>
       <div class="mt-8 bg-slate-800/30 border border-slate-700 rounded-xl p-6 max-w-2xl mx-auto">
