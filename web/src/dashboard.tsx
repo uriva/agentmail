@@ -5,10 +5,8 @@ import {
   AccountMessagesList,
   BlockedVerificationBanner,
 } from "./AccountMessagesList.tsx";
-import {
-  defaultEmailDomain,
-  validateMailboxDraft,
-} from "./mailboxAddress.ts";
+import { defaultEmailDomain, validateMailboxDraft } from "./mailboxAddress.ts";
+import type { MailboxValidationResult } from "./mailboxAddress.ts";
 import {
   closedApiKeyPanel,
   panelAfterAutoCreate,
@@ -542,6 +540,194 @@ const countBlockedByAccount = (
       : counts;
   }, {});
 
+const MailboxAddressField = ({
+  value,
+  onInput,
+  onEnter,
+  selectedDomain,
+  onSelectDomain,
+  verifiedCustomDomains,
+  large,
+}: {
+  value: string;
+  onInput: (next: string) => void;
+  onEnter?: () => void;
+  selectedDomain: string;
+  onSelectDomain: (next: string) => void;
+  verifiedCustomDomains: readonly string[];
+  large: boolean;
+}) => {
+  const inputSizing = large
+    ? "text-base px-4 py-3 font-mono"
+    : "text-sm px-3 py-2";
+  const domainSizing = large ? "text-base px-3.5 py-3" : "text-sm px-2.5 py-2";
+  return (
+    <div class="flex flex-1 min-w-0">
+      <input
+        type="text"
+        value={value}
+        onInput={(e: Event) => onInput((e.target as HTMLInputElement).value)}
+        onKeyDown={(e: KeyboardEvent) => e.key === "Enter" && onEnter?.()}
+        placeholder={verifiedCustomDomains.length > 0
+          ? "local-part (e.g. contact)"
+          : "my-agent"}
+        class={`flex-1 min-w-0 bg-slate-900 border border-slate-600 text-white rounded-l-lg border-r-0 placeholder-slate-500 focus:border-blue-400 focus:outline-none ${inputSizing}`}
+      />
+      {verifiedCustomDomains.length > 0
+        ? (
+          <select
+            value={selectedDomain}
+            onChange={(e: Event) =>
+              onSelectDomain((e.target as HTMLSelectElement).value)}
+            aria-label="Mailbox domain"
+            class={`bg-slate-900 border border-slate-600 text-slate-200 font-mono rounded-r-lg focus:border-blue-400 focus:outline-none ${domainSizing}`}
+          >
+            <option value={defaultEmailDomain}>@{defaultEmailDomain}</option>
+            {verifiedCustomDomains.map((d: string) => (
+              <option key={d} value={d}>@{d}</option>
+            ))}
+          </select>
+        )
+        : (
+          <span
+            class={`bg-slate-950/80 border border-slate-600 text-slate-300 font-mono rounded-r-lg flex items-center flex-shrink-0 ${domainSizing}`}
+          >
+            @{defaultEmailDomain}
+          </span>
+        )}
+    </div>
+  );
+};
+
+const CreateAccountFeedback = ({
+  addressValidation,
+  createError,
+  isAdmin,
+  topupLoading,
+  onQuickTopup,
+}: {
+  addressValidation: MailboxValidationResult | null;
+  createError: string | null;
+  isAdmin?: boolean;
+  topupLoading: boolean;
+  onQuickTopup: () => void;
+}) => (
+  <>
+    {addressValidation && !addressValidation.ok && (
+      <div class="mt-3 text-amber-300 text-sm">
+        {addressValidation.error}
+      </div>
+    )}
+    {createError && (addressValidation?.ok ?? true) && (
+      <div class="mt-3 text-red-400 text-sm flex items-center justify-between gap-3 flex-wrap">
+        <span>{createError}</span>
+        {!isAdmin && /balance|top up/i.test(createError) && (
+          <button
+            type="button"
+            onClick={onQuickTopup}
+            disabled={topupLoading}
+            class="px-3 py-1 bg-blue-600 hover:bg-blue-500 disabled:bg-slate-700 text-white text-xs font-medium rounded-lg transition-colors flex-shrink-0"
+          >
+            {topupLoading ? "Opening Stripe..." : "Add $5.00 Balance →"}
+          </button>
+        )}
+      </div>
+    )}
+  </>
+);
+
+const ZeroMailboxHeroCard = ({
+  newAddress,
+  onAddressInput,
+  selectedDomain,
+  onSelectDomain,
+  verifiedCustomDomains,
+  addressValidation,
+  creating,
+  createError,
+  isAdmin,
+  trialAvailable,
+  topupLoading,
+  onCreate,
+  onQuickTopup,
+}: {
+  newAddress: string;
+  onAddressInput: (next: string) => void;
+  selectedDomain: string;
+  onSelectDomain: (next: string) => void;
+  verifiedCustomDomains: readonly string[];
+  addressValidation: MailboxValidationResult | null;
+  creating: boolean;
+  createError: string | null;
+  isAdmin?: boolean;
+  trialAvailable?: boolean;
+  topupLoading: boolean;
+  onCreate: () => void;
+  onQuickTopup: () => void;
+}) => {
+  const ctaLabel = creating
+    ? "Creating..."
+    : addressValidation?.ok
+    ? `Create ${addressValidation.address}`
+    : "Create your first inbox";
+  const helperText = isAdmin
+    ? "Unlimited admin inbox · ready to receive email in 1 second"
+    : trialAvailable
+    ? "Free 30-day trial · ready to receive email in 1 second"
+    : "$1.00/mo from your prepaid balance · ready to receive email in 1 second";
+
+  return (
+    <div
+      id="email-accounts"
+      class="bg-gradient-to-br from-blue-950/90 via-slate-800 to-slate-800 rounded-xl border-2 border-blue-500/70 p-6 sm:p-8 shadow-lg shadow-blue-950/40"
+    >
+      <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-blue-500/20 border border-blue-400/30 text-blue-200 text-xs font-medium mb-3">
+        <span>
+          {trialAvailable ? "1 free inbox included" : "1-click setup"}
+        </span>
+      </div>
+      <h2 class="text-2xl sm:text-3xl font-bold text-white tracking-tight mb-2">
+        Create your first inbox
+      </h2>
+      <p class="text-sm text-slate-300 mb-5 max-w-2xl">
+        Keep the suggested address below or type any handle — your agent gets a
+        live inbox and API key immediately.
+      </p>
+
+      <div class="flex flex-col sm:flex-row gap-3">
+        <MailboxAddressField
+          value={newAddress}
+          onInput={onAddressInput}
+          onEnter={onCreate}
+          selectedDomain={selectedDomain}
+          onSelectDomain={onSelectDomain}
+          verifiedCustomDomains={verifiedCustomDomains}
+          large={true}
+        />
+        <button
+          type="button"
+          onClick={onCreate}
+          disabled={creating || !addressValidation?.ok}
+          class="px-6 py-3 bg-blue-600 hover:bg-blue-500 disabled:bg-slate-700 disabled:text-slate-500 text-white text-base font-semibold rounded-lg transition-colors flex-shrink-0 flex items-center justify-center gap-2 shadow-md shadow-blue-950/50"
+        >
+          {creating && <Spinner />}
+          <span>{ctaLabel}</span>
+        </button>
+      </div>
+
+      <p class="text-xs text-blue-100/80 mt-3">{helperText}</p>
+
+      <CreateAccountFeedback
+        addressValidation={addressValidation}
+        createError={createError}
+        isAdmin={isAdmin}
+        topupLoading={topupLoading}
+        onQuickTopup={onQuickTopup}
+      />
+    </div>
+  );
+};
+
 const AccountsList = ({
   orgId,
   orgName,
@@ -603,6 +789,7 @@ const AccountsList = ({
   }, [orgId, userToken, usageRefreshKey]);
 
   const [newAddress, setNewAddress] = useState("");
+  const [suggestedAddress, setSuggestedAddress] = useState<string | null>(null);
   const [newlyCreatedAddress, setNewlyCreatedAddress] = useState<string | null>(
     null,
   );
@@ -719,8 +906,10 @@ const AccountsList = ({
       return;
     }
     prefilledOrgRef.current = orgId;
-    if (!newAddress.trim()) {
-      setNewAddress(suggestMailboxLocalPart(orgName));
+    if (!newAddress.trim() || newAddress === suggestedAddress) {
+      const suggestion = suggestMailboxLocalPart(orgName);
+      setSuggestedAddress(suggestion);
+      setNewAddress(suggestion);
     }
   }, [isLoading, data, accounts.length, orgId, orgName]);
   const accountIds = accounts.map((a: { id: string }) => a.id).sort();
@@ -759,11 +948,10 @@ const AccountsList = ({
       (!d.expiresAt || d.expiresAt > Date.now())
     )
     .map((d: { name: string }) => d.name);
-  const effectiveSelectedDomain =
-    selectedDomain === defaultEmailDomain ||
+  const effectiveSelectedDomain = selectedDomain === defaultEmailDomain ||
       verifiedCustomDomains.includes(selectedDomain)
-      ? selectedDomain
-      : defaultEmailDomain;
+    ? selectedDomain
+    : defaultEmailDomain;
 
   const addressValidation = newAddress.trim()
     ? validateMailboxDraft({
@@ -811,6 +999,18 @@ const AccountsList = ({
     }
   };
 
+  const handleHeroCreateAccount = () => {
+    if (!addressValidation?.ok || creating) return;
+    captureDashboardEvent("zero_mailbox_hero_create_clicked", {
+      org_id: orgId,
+      trial_available: String(Boolean(trialAvailable)),
+      used_suggested_handle: String(
+        suggestedAddress !== null && newAddress.trim() === suggestedAddress,
+      ),
+    });
+    handleCreateAccount();
+  };
+
   if (isLoading) return <div class="text-slate-400">Loading accounts...</div>;
   if (error) {
     return (
@@ -824,6 +1024,29 @@ const AccountsList = ({
           Retry
         </button>
       </div>
+    );
+  }
+
+  if (accounts.length === 0) {
+    return (
+      <ZeroMailboxHeroCard
+        newAddress={newAddress}
+        onAddressInput={(next) => {
+          setNewAddress(next);
+          setCreateError(null);
+        }}
+        selectedDomain={effectiveSelectedDomain}
+        onSelectDomain={setSelectedDomain}
+        verifiedCustomDomains={verifiedCustomDomains}
+        addressValidation={addressValidation}
+        creating={creating}
+        createError={createError}
+        isAdmin={isAdmin}
+        trialAvailable={trialAvailable}
+        topupLoading={topupLoading}
+        onCreate={handleHeroCreateAccount}
+        onQuickTopup={() => handleQuickTopup("create_account_error")}
+      />
     );
   }
 
@@ -879,40 +1102,18 @@ const AccountsList = ({
       )}
 
       <div class="flex gap-2 mb-2 flex-wrap sm:flex-nowrap">
-        <div class="flex flex-1 min-w-0">
-          <input
-            type="text"
-            value={newAddress}
-            onInput={(e: Event) => {
-              setNewAddress((e.target as HTMLInputElement).value);
-              setCreateError(null);
-            }}
-            placeholder={verifiedCustomDomains.length > 0
-              ? "local-part (e.g. contact)"
-              : "my-agent"}
-            class="flex-1 min-w-0 bg-slate-900 border border-slate-700 text-white text-sm px-3 py-2 rounded-l-lg border-r-0 placeholder-slate-500 focus:border-blue-500 focus:outline-none"
-          />
-          {verifiedCustomDomains.length > 0
-            ? (
-              <select
-                value={effectiveSelectedDomain}
-                onChange={(e: Event) =>
-                  setSelectedDomain((e.target as HTMLSelectElement).value)}
-                aria-label="Mailbox domain"
-                class="bg-slate-900 border border-slate-700 text-slate-200 text-sm font-mono rounded-r-lg px-2.5 py-2 focus:border-blue-500 focus:outline-none"
-              >
-                <option value={defaultEmailDomain}>@{defaultEmailDomain}</option>
-                {verifiedCustomDomains.map((d: string) => (
-                  <option key={d} value={d}>@{d}</option>
-                ))}
-              </select>
-            )
-            : (
-              <span class="bg-slate-950/70 border border-slate-700 text-slate-300 text-sm font-mono rounded-r-lg px-2.5 py-2 flex items-center flex-shrink-0">
-                @{defaultEmailDomain}
-              </span>
-            )}
-        </div>
+        <MailboxAddressField
+          value={newAddress}
+          onInput={(next) => {
+            setNewAddress(next);
+            setCreateError(null);
+          }}
+          onEnter={handleCreateAccount}
+          selectedDomain={effectiveSelectedDomain}
+          onSelectDomain={setSelectedDomain}
+          verifiedCustomDomains={verifiedCustomDomains}
+          large={false}
+        />
         <input
           type="text"
           value={newDisplayName}
@@ -946,397 +1147,371 @@ const AccountsList = ({
           ? "🎉 1 mailbox free for 30 days (20 sends & 50 receives/day, up to 100 sends & 200 receives/mo). Additional mailboxes cost $1.00/month."
           : "Mailboxes cost $1.00/month from your prepaid balance (includes 1,000 sends & 1,000 receives/mo, 200/day cap)."}
       </p>
-      {addressValidation && !addressValidation.ok && (
-        <div class="mb-4 text-amber-300 text-sm">
-          {addressValidation.error}
-        </div>
-      )}
-      {createError && (addressValidation?.ok ?? true) && (
-        <div class="mb-4 text-red-400 text-sm flex items-center justify-between gap-3 flex-wrap">
-          <span>{createError}</span>
-          {!isAdmin && /balance|top up/i.test(createError) && (
-            <button
-              type="button"
-              onClick={() => handleQuickTopup("create_account_error")}
-              disabled={topupLoading}
-              class="px-3 py-1 bg-blue-600 hover:bg-blue-500 disabled:bg-slate-700 text-white text-xs font-medium rounded-lg transition-colors flex-shrink-0"
-            >
-              {topupLoading ? "Opening Stripe..." : "Add $5.00 Balance →"}
-            </button>
-          )}
-        </div>
-      )}
+      <div class="mb-4">
+        <CreateAccountFeedback
+          addressValidation={addressValidation}
+          createError={createError}
+          isAdmin={isAdmin}
+          topupLoading={topupLoading}
+          onQuickTopup={() =>
+            handleQuickTopup("create_account_error")}
+        />
+      </div>
 
-      {accounts.length === 0
-        ? (
-          <div class="text-slate-500 text-center py-6">
-            {trialAvailable
-              ? "No mailboxes yet. Edit the suggested address above or click Create free trial mailbox to start."
-              : "No mailboxes yet. Edit the suggested address above or click Create Account to create your first mailbox."}
-          </div>
-        )
-        : (
-          <div class="space-y-3">
-            {accounts.map(
-              (account: {
-                id: string;
-                address: string;
-                displayName?: string;
-                isFrozen?: boolean;
-                expiresAt?: number;
-                sendsThisMonth?: number;
-                sendPeriodStart?: number;
-                webhooks: {
-                  id: string;
-                  url: string;
-                  active: boolean;
-                  createdAt: number;
-                }[];
-                createdAt: number;
-              }) => {
-                const usage = usageByAccount[account.id];
-                const sendsToday = usage?.sendsToday ?? 0;
-                const receivesToday = usage?.receivesToday ?? 0;
-                const receivesThisMonth = usage?.receivesThisMonth ?? 0;
-                const sendsThisMonth = usage?.sendsThisMonth ??
-                  fallbackMonthlySends(now, account);
+      <div class="space-y-3">
+        {accounts.map(
+          (account: {
+            id: string;
+            address: string;
+            displayName?: string;
+            isFrozen?: boolean;
+            expiresAt?: number;
+            sendsThisMonth?: number;
+            sendPeriodStart?: number;
+            webhooks: {
+              id: string;
+              url: string;
+              active: boolean;
+              createdAt: number;
+            }[];
+            createdAt: number;
+          }) => {
+            const usage = usageByAccount[account.id];
+            const sendsToday = usage?.sendsToday ?? 0;
+            const receivesToday = usage?.receivesToday ?? 0;
+            const receivesThisMonth = usage?.receivesThisMonth ?? 0;
+            const sendsThisMonth = usage?.sendsThisMonth ??
+              fallbackMonthlySends(now, account);
 
-                const isOverDailySend = !isAdmin && sendsToday >= maxSendsToday;
-                const isOverDailyReceive = !isAdmin &&
-                  receivesToday >= maxReceivesToday;
-                const isOverMonthlySend = !isAdmin &&
-                  sendsThisMonth >= maxSendsMonth;
-                const isOverMonthlyReceive = !isAdmin &&
-                  receivesThisMonth >= maxReceivesMonth;
-                const blockedCount = blockedCountByAccount[account.id] ?? 0;
+            const isOverDailySend = !isAdmin && sendsToday >= maxSendsToday;
+            const isOverDailyReceive = !isAdmin &&
+              receivesToday >= maxReceivesToday;
+            const isOverMonthlySend = !isAdmin &&
+              sendsThisMonth >= maxSendsMonth;
+            const isOverMonthlyReceive = !isAdmin &&
+              receivesThisMonth >= maxReceivesMonth;
+            const blockedCount = blockedCountByAccount[account.id] ?? 0;
 
-                return (
-                  <div key={account.id}>
-                    <div class="bg-slate-900 rounded-lg p-4 border border-slate-700 hover:border-slate-600 transition-colors">
-                      <div class="flex items-center justify-between mb-2 flex-wrap gap-2">
-                        <div class="flex items-center gap-2 flex-wrap">
-                          <span class="text-white font-mono text-sm">
-                            {account.address}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              handleCopyAccountAddress({
-                                accountId: account.id,
-                                address: account.address,
-                                source: "mailbox_card",
-                              })}
-                            class="text-xs px-2 py-0.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded border border-slate-600 transition-colors"
-                          >
-                            {copiedAddressFor === `${account.id}:mailbox_card`
-                              ? "Copied"
-                              : "Copy"}
-                          </button>
-                          {account.displayName && (
-                            <span class="text-slate-400 text-sm">
-                              ({account.displayName})
+            return (
+              <div key={account.id}>
+                <div class="bg-slate-900 rounded-lg p-4 border border-slate-700 hover:border-slate-600 transition-colors">
+                  <div class="flex items-center justify-between mb-2 flex-wrap gap-2">
+                    <div class="flex items-center gap-2 flex-wrap">
+                      <span class="text-white font-mono text-sm">
+                        {account.address}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleCopyAccountAddress({
+                            accountId: account.id,
+                            address: account.address,
+                            source: "mailbox_card",
+                          })}
+                        class="text-xs px-2 py-0.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded border border-slate-600 transition-colors"
+                      >
+                        {copiedAddressFor === `${account.id}:mailbox_card`
+                          ? "Copied"
+                          : "Copy"}
+                      </button>
+                      {account.displayName && (
+                        <span class="text-slate-400 text-sm">
+                          ({account.displayName})
+                        </span>
+                      )}
+                      {!isPaid && !isAdmin && blockedCount > 0 && (
+                        <span class="text-xs px-2 py-0.5 bg-amber-950/60 text-amber-300 rounded border border-amber-500/40 font-medium">
+                          {blockedCount} blocked OTP
+                        </span>
+                      )}
+                      {account.isFrozen
+                        ? (
+                          <span class="inline-flex items-center gap-2">
+                            <span class="text-xs px-2 py-0.5 bg-red-900/60 text-red-300 rounded border border-red-700">
+                              Paused (Balance Empty)
                             </span>
-                          )}
-                          {!isPaid && !isAdmin && blockedCount > 0 && (
-                            <span class="text-xs px-2 py-0.5 bg-amber-950/60 text-amber-300 rounded border border-amber-500/40 font-medium">
-                              {blockedCount} blocked OTP
-                            </span>
-                          )}
-                          {account.isFrozen
-                            ? (
-                              <span class="inline-flex items-center gap-2">
-                                <span class="text-xs px-2 py-0.5 bg-red-900/60 text-red-300 rounded border border-red-700">
-                                  Paused (Balance Empty)
-                                </span>
-                                {!isAdmin && (
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      handleQuickTopup(
-                                        "frozen_mailbox",
-                                        account.id,
-                                      )}
-                                    disabled={topupLoading}
-                                    class="text-xs px-2 py-0.5 bg-blue-600 hover:bg-blue-500 disabled:bg-slate-700 text-white font-medium rounded transition-colors"
-                                  >
-                                    {topupLoading
-                                      ? "Opening..."
-                                      : "Unfreeze ($5.00) →"}
-                                  </button>
-                                )}
-                              </span>
-                            )
-                            : account.expiresAt && account.expiresAt > 0
-                            ? (
-                              (() => {
-                                const daysLeft = Math.max(
-                                  0,
-                                  Math.ceil(
-                                    (account.expiresAt - Date.now()) /
-                                      (24 * 60 * 60 * 1000),
-                                  ),
-                                );
-                                return (
-                                  <span
-                                    class={`text-xs px-2 py-0.5 rounded border ${
-                                      daysLeft <= 3
-                                        ? "bg-amber-900/40 text-amber-300 border-amber-700"
-                                        : "bg-emerald-900/30 text-emerald-300 border-emerald-800"
-                                    }`}
-                                  >
-                                    Active ({daysLeft}d left)
-                                  </span>
-                                );
-                              })()
-                            )
-                            : (
-                              <span class="text-xs px-2 py-0.5 bg-blue-900/40 text-blue-300 rounded border border-blue-800">
-                                Unlimited
-                              </span>
-                            )}
-                          {isOverDailyReceive && (
-                            <span class="text-xs px-2 py-0.5 bg-red-950/80 text-red-300 rounded border border-red-700">
-                              ⚠️ Inbound Capped
-                              ({receivesToday}/{maxReceivesToday})
-                            </span>
-                          )}
-                          {isOverDailySend && (
-                            <span class="text-xs px-2 py-0.5 bg-red-950/80 text-red-300 rounded border border-red-700">
-                              ⚠️ Outbound Capped ({sendsToday}/{maxSendsToday})
-                            </span>
-                          )}
-                          {isOverMonthlyReceive && (
-                            <span class="text-xs px-2 py-0.5 bg-red-950/80 text-red-300 rounded border border-red-700">
-                              ⚠️ Monthly Inbound Limit
-                            </span>
-                          )}
-                          {isOverMonthlySend && (
-                            <span class="text-xs px-2 py-0.5 bg-red-950/80 text-red-300 rounded border border-red-700">
-                              ⚠️ Monthly Outbound Limit
-                            </span>
-                          )}
-                          <span
-                            class={`text-xs font-mono ${
-                              isOverDailySend || isOverMonthlySend
-                                ? "text-red-400 font-medium"
-                                : "text-slate-400"
-                            }`}
-                          >
-                            📤 {isAdmin
-                              ? `${sendsToday} today (${sendsThisMonth} mo sends)`
-                              : `${sendsToday}/${maxSendsToday} today (${sendsThisMonth}/${maxSendsMonth} mo sends)`}
-                          </span>
-                          <span
-                            class={`text-xs font-mono ${
-                              isOverDailyReceive || isOverMonthlyReceive
-                                ? "text-red-400 font-medium"
-                                : "text-slate-400"
-                            }`}
-                          >
-                            📥 {isAdmin
-                              ? `${receivesToday} today (${receivesThisMonth} mo receives)`
-                              : `${receivesToday}/${maxReceivesToday} today (${receivesThisMonth}/${maxReceivesMonth} mo receives)`}
-                          </span>
-                        </div>
-                        <div class="flex items-center gap-3">
-                          <span class="text-xs text-slate-500">
-                            {new Date(account.createdAt).toLocaleDateString()}
-                          </span>
-                          <button
-                            onClick={() =>
-                              setSendingFor(
-                                sendingFor === account.id ? null : account.id,
-                              )}
-                            disabled={isOverDailySend || isOverMonthlySend}
-                            class="text-xs px-2 py-1 bg-emerald-700 hover:bg-emerald-600 disabled:bg-slate-700 disabled:text-slate-500 text-white rounded transition-colors"
-                            title={isOverDailySend || isOverMonthlySend
-                              ? "Send limit reached for today or this month"
-                              : undefined}
-                          >
-                            {sendingFor === account.id
-                              ? "Cancel"
-                              : "Send Email"}
-                          </button>
-                          <button
-                            onClick={() => setWebhookFor(
-                              webhookFor === account.id ? null : account.id,
-                            )}
-                            class="text-xs px-2 py-1 bg-purple-700 hover:bg-purple-600 text-white rounded transition-colors"
-                          >
-                            {webhookFor === account.id ? "Cancel" : "Webhooks"}
-                          </button>
-                          <button
-                            onClick={() => {
-                              setMessagesFor(
-                                messagesFor === account.id ? null : account.id,
-                              );
-                            }}
-                            class="text-xs px-2 py-1 bg-blue-700 hover:bg-blue-600 text-white rounded transition-colors"
-                          >
-                            {messagesFor === account.id ? "Hide" : "Messages"}
-                          </button>
-                          <button
-                            onClick={() =>
-                              setApiKeyPanel((panel) =>
-                                panelAfterToggle(account.id, panel)
-                              )}
-                            class="text-xs px-2 py-1 bg-slate-700 hover:bg-slate-600 text-white rounded transition-colors"
-                          >
-                            {apiKeyPanel.openFor === account.id
-                              ? "Cancel"
-                              : "API Key"}
-                          </button>
-                          {confirmDeleteId === account.id
-                            ? (
-                              <span class="flex items-center gap-1.5 flex-wrap">
-                                {!isPaid && !isAdmin && (
-                                  <span class="text-[11px] text-amber-300">
-                                    Won&apos;t reset free trial
-                                  </span>
-                                )}
-                                <button
-                                  onClick={() =>
-                                    handleDeleteAccount(account.id)}
-                                  disabled={deletingId === account.id}
-                                  class="text-xs px-2 py-1 bg-red-700 hover:bg-red-600 disabled:bg-slate-700 text-white rounded transition-colors"
-                                >
-                                  {deletingId === account.id
-                                    ? "..."
-                                    : "Confirm"}
-                                </button>
-                                <button
-                                  onClick={() => setConfirmDeleteId(null)}
-                                  class="text-xs px-2 py-1 bg-slate-700 hover:bg-slate-600 text-slate-300 rounded transition-colors"
-                                >
-                                  No
-                                </button>
-                              </span>
-                            )
-                            : (
+                            {!isAdmin && (
                               <button
-                                onClick={() => setConfirmDeleteId(account.id)}
-                                class="text-xs px-2 py-1 bg-red-900/50 hover:bg-red-800 text-red-300 rounded transition-colors"
+                                type="button"
+                                onClick={() =>
+                                  handleQuickTopup(
+                                    "frozen_mailbox",
+                                    account.id,
+                                  )}
+                                disabled={topupLoading}
+                                class="text-xs px-2 py-0.5 bg-blue-600 hover:bg-blue-500 disabled:bg-slate-700 text-white font-medium rounded transition-colors"
                               >
-                                Release
+                                {topupLoading
+                                  ? "Opening..."
+                                  : "Unfreeze ($5.00) →"}
                               </button>
                             )}
-                        </div>
-                      </div>
-                      {newlyCreatedAddress === account.address && (
-                        <div class="mt-3 p-3 bg-emerald-950/30 border border-emerald-800/70 rounded-lg space-y-2">
-                          <div class="text-emerald-300 text-sm font-medium">
-                            Your inbox is ready
-                          </div>
-                          <div class="flex items-center gap-2 flex-wrap">
-                            <code class="flex-1 min-w-0 bg-slate-950/60 text-emerald-100 px-3 py-2 rounded font-mono text-xs break-all">
-                              {account.address}
-                            </code>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                handleCopyAccountAddress({
-                                  accountId: account.id,
-                                  address: account.address,
-                                  source: "ready_panel",
-                                })}
-                              class="px-2.5 py-1.5 bg-emerald-700 hover:bg-emerald-600 text-white text-xs rounded transition-colors flex-shrink-0"
-                            >
-                              {copiedAddressFor === `${account.id}:ready_panel`
-                                ? "Copied"
-                                : "Copy address"}
-                            </button>
-                            <a
-                              href={buildTestEmailMailto(account.address)}
-                              onClick={() =>
-                                handleReadyPanelMailtoClick(account.id)}
-                              class="px-2.5 py-1.5 bg-blue-600 hover:bg-blue-500 text-white text-xs rounded transition-colors flex-shrink-0"
-                            >
-                              Open in mail app
-                            </a>
-                          </div>
-                          <p class="text-xs text-slate-300">
-                            Send a normal email to this address, then open
-                            Messages to watch it arrive.
-                          </p>
-                        </div>
-                      )}
-                      {!isPaid && !isAdmin && blockedCount > 0 &&
-                        messagesFor !== account.id && (
-                        <div class="mt-3">
-                          <BlockedVerificationBanner
-                            onTopup={() =>
-                              handleQuickTopup(
-                                "blocked_otp_banner",
-                                account.id,
-                              )}
-                            topupLoading={topupLoading}
-                          />
-                        </div>
-                      )}
-                      <div class="flex gap-4 text-sm">
-                        <span class="text-slate-400">
-                          <span class="text-purple-400 font-medium">
-                            {account.webhooks.length}
-                          </span>{" "}
-                          webhooks
+                          </span>
+                        )
+                        : account.expiresAt && account.expiresAt > 0
+                        ? (
+                          (() => {
+                            const daysLeft = Math.max(
+                              0,
+                              Math.ceil(
+                                (account.expiresAt - Date.now()) /
+                                  (24 * 60 * 60 * 1000),
+                              ),
+                            );
+                            return (
+                              <span
+                                class={`text-xs px-2 py-0.5 rounded border ${
+                                  daysLeft <= 3
+                                    ? "bg-amber-900/40 text-amber-300 border-amber-700"
+                                    : "bg-emerald-900/30 text-emerald-300 border-emerald-800"
+                                }`}
+                              >
+                                Active ({daysLeft}d left)
+                              </span>
+                            );
+                          })()
+                        )
+                        : (
+                          <span class="text-xs px-2 py-0.5 bg-blue-900/40 text-blue-300 rounded border border-blue-800">
+                            Unlimited
+                          </span>
+                        )}
+                      {isOverDailyReceive && (
+                        <span class="text-xs px-2 py-0.5 bg-red-950/80 text-red-300 rounded border border-red-700">
+                          ⚠️ Inbound Capped ({receivesToday}/{maxReceivesToday})
                         </span>
-                      </div>
+                      )}
+                      {isOverDailySend && (
+                        <span class="text-xs px-2 py-0.5 bg-red-950/80 text-red-300 rounded border border-red-700">
+                          ⚠️ Outbound Capped ({sendsToday}/{maxSendsToday})
+                        </span>
+                      )}
+                      {isOverMonthlyReceive && (
+                        <span class="text-xs px-2 py-0.5 bg-red-950/80 text-red-300 rounded border border-red-700">
+                          ⚠️ Monthly Inbound Limit
+                        </span>
+                      )}
+                      {isOverMonthlySend && (
+                        <span class="text-xs px-2 py-0.5 bg-red-950/80 text-red-300 rounded border border-red-700">
+                          ⚠️ Monthly Outbound Limit
+                        </span>
+                      )}
+                      <span
+                        class={`text-xs font-mono ${
+                          isOverDailySend || isOverMonthlySend
+                            ? "text-red-400 font-medium"
+                            : "text-slate-400"
+                        }`}
+                      >
+                        📤 {isAdmin
+                          ? `${sendsToday} today (${sendsThisMonth} mo sends)`
+                          : `${sendsToday}/${maxSendsToday} today (${sendsThisMonth}/${maxSendsMonth} mo sends)`}
+                      </span>
+                      <span
+                        class={`text-xs font-mono ${
+                          isOverDailyReceive || isOverMonthlyReceive
+                            ? "text-red-400 font-medium"
+                            : "text-slate-400"
+                        }`}
+                      >
+                        📥 {isAdmin
+                          ? `${receivesToday} today (${receivesThisMonth} mo receives)`
+                          : `${receivesToday}/${maxReceivesToday} today (${receivesThisMonth}/${maxReceivesMonth} mo receives)`}
+                      </span>
                     </div>
-                    {sendingFor === account.id && (
-                      <SendMessageForm
-                        accountId={account.id}
-                        fromAddress={account.address}
-                        userToken={userToken}
-                        orgId={orgId}
-                        userEmail={userEmail}
-                        onSent={() => setUsageRefreshKey((k) => k + 1)}
-                        onDone={() => setSendingFor(null)}
-                      />
-                    )}
-                    {webhookFor === account.id && (
-                      <WebhookManager
-                        accountId={account.id}
-                        webhooks={account.webhooks}
-                        userToken={userToken}
-                        orgId={orgId}
-                      />
-                    )}
-                    {apiKeyPanel.openFor === account.id && (
-                      <AccountApiKey
-                        accountId={account.id}
-                        accountAddress={account.address}
-                        userToken={userToken}
-                        orgId={orgId}
-                        autoCreate={apiKeyPanel.autoCreateFor === account.id}
-                        onAutoCreateStarted={() =>
-                          setApiKeyPanel(panelAfterAutoCreate)}
-                      />
-                    )}
-                    {messagesFor === account.id && (
-                      <AccountMessagesList
-                        accountId={account.id}
-                        accountAddress={account.address}
-                        orgId={orgId}
-                        isPaid={isPaid}
-                        onTopup={isAdmin
-                          ? undefined
-                          : () =>
-                            handleQuickTopup(
-                              "blocked_otp_messages",
-                              account.id,
+                    <div class="flex items-center gap-3">
+                      <span class="text-xs text-slate-500">
+                        {new Date(account.createdAt).toLocaleDateString()}
+                      </span>
+                      <button
+                        onClick={() =>
+                          setSendingFor(
+                            sendingFor === account.id ? null : account.id,
+                          )}
+                        disabled={isOverDailySend || isOverMonthlySend}
+                        class="text-xs px-2 py-1 bg-emerald-700 hover:bg-emerald-600 disabled:bg-slate-700 disabled:text-slate-500 text-white rounded transition-colors"
+                        title={isOverDailySend || isOverMonthlySend
+                          ? "Send limit reached for today or this month"
+                          : undefined}
+                      >
+                        {sendingFor === account.id ? "Cancel" : "Send Email"}
+                      </button>
+                      <button
+                        onClick={() =>
+                          setWebhookFor(
+                            webhookFor === account.id ? null : account.id,
+                          )}
+                        class="text-xs px-2 py-1 bg-purple-700 hover:bg-purple-600 text-white rounded transition-colors"
+                      >
+                        {webhookFor === account.id ? "Cancel" : "Webhooks"}
+                      </button>
+                      <button
+                        onClick={() => {
+                          setMessagesFor(
+                            messagesFor === account.id ? null : account.id,
+                          );
+                        }}
+                        class="text-xs px-2 py-1 bg-blue-700 hover:bg-blue-600 text-white rounded transition-colors"
+                      >
+                        {messagesFor === account.id ? "Hide" : "Messages"}
+                      </button>
+                      <button
+                        onClick={() =>
+                          setApiKeyPanel((panel) =>
+                            panelAfterToggle(account.id, panel)
+                          )}
+                        class="text-xs px-2 py-1 bg-slate-700 hover:bg-slate-600 text-white rounded transition-colors"
+                      >
+                        {apiKeyPanel.openFor === account.id
+                          ? "Cancel"
+                          : "API Key"}
+                      </button>
+                      {confirmDeleteId === account.id
+                        ? (
+                          <span class="flex items-center gap-1.5 flex-wrap">
+                            {!isPaid && !isAdmin && (
+                              <span class="text-[11px] text-amber-300">
+                                Won&apos;t reset free trial
+                              </span>
                             )}
-                        topupLoading={topupLoading}
-                        onSendEmail={isOverDailySend || isOverMonthlySend
-                          ? undefined
-                          : () => setSendingFor(account.id)}
-                      />
-                    )}
+                            <button
+                              onClick={() => handleDeleteAccount(account.id)}
+                              disabled={deletingId === account.id}
+                              class="text-xs px-2 py-1 bg-red-700 hover:bg-red-600 disabled:bg-slate-700 text-white rounded transition-colors"
+                            >
+                              {deletingId === account.id ? "..." : "Confirm"}
+                            </button>
+                            <button
+                              onClick={() =>
+                                setConfirmDeleteId(null)}
+                              class="text-xs px-2 py-1 bg-slate-700 hover:bg-slate-600 text-slate-300 rounded transition-colors"
+                            >
+                              No
+                            </button>
+                          </span>
+                        )
+                        : (
+                          <button
+                            onClick={() => setConfirmDeleteId(account.id)}
+                            class="text-xs px-2 py-1 bg-red-900/50 hover:bg-red-800 text-red-300 rounded transition-colors"
+                          >
+                            Release
+                          </button>
+                        )}
+                    </div>
                   </div>
-                );
-              },
-            )}
-          </div>
+                  {newlyCreatedAddress === account.address && (
+                    <div class="mt-3 p-3 bg-emerald-950/30 border border-emerald-800/70 rounded-lg space-y-2">
+                      <div class="text-emerald-300 text-sm font-medium">
+                        Your inbox is ready
+                      </div>
+                      <div class="flex items-center gap-2 flex-wrap">
+                        <code class="flex-1 min-w-0 bg-slate-950/60 text-emerald-100 px-3 py-2 rounded font-mono text-xs break-all">
+                          {account.address}
+                        </code>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleCopyAccountAddress({
+                              accountId: account.id,
+                              address: account.address,
+                              source: "ready_panel",
+                            })}
+                          class="px-2.5 py-1.5 bg-emerald-700 hover:bg-emerald-600 text-white text-xs rounded transition-colors flex-shrink-0"
+                        >
+                          {copiedAddressFor === `${account.id}:ready_panel`
+                            ? "Copied"
+                            : "Copy address"}
+                        </button>
+                        <a
+                          href={buildTestEmailMailto(account.address)}
+                          onClick={() =>
+                            handleReadyPanelMailtoClick(account.id)}
+                          class="px-2.5 py-1.5 bg-blue-600 hover:bg-blue-500 text-white text-xs rounded transition-colors flex-shrink-0"
+                        >
+                          Open in mail app
+                        </a>
+                      </div>
+                      <p class="text-xs text-slate-300">
+                        Send a normal email to this address, then open Messages
+                        to watch it arrive.
+                      </p>
+                    </div>
+                  )}
+                  {!isPaid && !isAdmin && blockedCount > 0 &&
+                    messagesFor !== account.id && (
+                    <div class="mt-3">
+                      <BlockedVerificationBanner
+                        onTopup={() =>
+                          handleQuickTopup(
+                            "blocked_otp_banner",
+                            account.id,
+                          )}
+                        topupLoading={topupLoading}
+                      />
+                    </div>
+                  )}
+                  <div class="flex gap-4 text-sm">
+                    <span class="text-slate-400">
+                      <span class="text-purple-400 font-medium">
+                        {account.webhooks.length}
+                      </span>{" "}
+                      webhooks
+                    </span>
+                  </div>
+                </div>
+                {sendingFor === account.id && (
+                  <SendMessageForm
+                    accountId={account.id}
+                    fromAddress={account.address}
+                    userToken={userToken}
+                    orgId={orgId}
+                    userEmail={userEmail}
+                    onSent={() => setUsageRefreshKey((k) => k + 1)}
+                    onDone={() => setSendingFor(null)}
+                  />
+                )}
+                {webhookFor === account.id && (
+                  <WebhookManager
+                    accountId={account.id}
+                    webhooks={account.webhooks}
+                    userToken={userToken}
+                    orgId={orgId}
+                  />
+                )}
+                {apiKeyPanel.openFor === account.id && (
+                  <AccountApiKey
+                    accountId={account.id}
+                    accountAddress={account.address}
+                    userToken={userToken}
+                    orgId={orgId}
+                    autoCreate={apiKeyPanel.autoCreateFor === account.id}
+                    onAutoCreateStarted={() =>
+                      setApiKeyPanel(panelAfterAutoCreate)}
+                  />
+                )}
+                {messagesFor === account.id && (
+                  <AccountMessagesList
+                    accountId={account.id}
+                    accountAddress={account.address}
+                    orgId={orgId}
+                    isPaid={isPaid}
+                    onTopup={isAdmin ? undefined : () =>
+                      handleQuickTopup(
+                        "blocked_otp_messages",
+                        account.id,
+                      )}
+                    topupLoading={topupLoading}
+                    onSendEmail={isOverDailySend || isOverMonthlySend
+                      ? undefined
+                      : () => setSendingFor(account.id)}
+                  />
+                )}
+              </div>
+            );
+          },
         )}
+      </div>
     </Card>
   );
 };
