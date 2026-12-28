@@ -19,7 +19,7 @@
     "npm:@preact/preset-vite@2.10.2": "2.10.2_@babel+core@7.29.0_vite@7.3.1__picomatch@4.0.3_preact@10.26.7",
     "npm:@preact/signals@2.1.1": "2.1.1_preact@10.26.7",
     "npm:@tailwindcss/vite@4.2.1": "4.2.1_vite@7.3.1__picomatch@4.0.3",
-    "npm:@uriv/chaff@~0.4.60": "0.4.68",
+    "npm:@uriv/chaff@~0.4.73": "0.4.75",
     "npm:instant-cli@*": "0.22.142_acorn@8.16.0",
     "npm:posthog-js@^1.458.0": "1.458.0",
     "npm:preact-iso@2.9.1": "2.9.1_preact@10.26.7",
@@ -1004,8 +1004,8 @@
     "@types/trusted-types@2.0.7": {
       "integrity": "sha512-ScaPdn1dQczgbl0QFTeTOmVHFULt394XJgOQNoyVhZ6r2vLnMLJfBPd53SB52T/3G36VI1/g2MZaX0cwDuXsfw=="
     },
-    "@uriv/chaff@0.4.68": {
-      "integrity": "sha512-nQt71e79FFxcpamPU6ocfIcm5/FjiliLa0Mc6oZZaw4BI5jb6FXHKnxbuWgSn83TO9PydRhEACn9E3LvQq43kA==",
+    "@uriv/chaff@0.4.75": {
+      "integrity": "sha512-XcyHGRL/BIbF9SZsWcvMzDkbqps1lP7ZHpj1gtAfvXYrgfeoYqcuFjlB31mfCcfvAgPtvXTemWH15netRsrqsA==",
       "dependencies": [
         "@anthropic-ai/sdk",
         "@google/genai",
@@ -1065,6 +1065,12 @@
     },
     "ansi-styles@6.2.3": {
       "integrity": "sha512-4Dj6M28JB+oAH8kFkTLUo+a2jwOFkuqb3yucU0CANcRRUbxS0cP0nZYCGjcc3BNXwRIsUVmDGgzawme7zvJHvg=="
+    },
+    "async-function@1.0.0": {
+      "integrity": "sha512-hsU18Ae8CDTR6Kgu9DYf0EbCr/a5iGL0rytQDobUcdpYOKokk8LEjVphnXkDkgpi0wYVsqrXuP0bZxJaTqdgoA=="
+    },
+    "async-generator-function@1.0.0": {
+      "integrity": "sha512-+NAXNqgCrB95ya4Sr66i1CL2hqLVckAk7xwRYWdcm39/ELQ6YNn1aw5r0bdQtqNZgQpEWzc5yc/igXc7aL5SLA=="
     },
     "asynckit@0.4.0": {
       "integrity": "sha512-Oei9OH4tRh0YqU3GxhX79dM/mwVgvbZJaSNaRk+bshkj0S5cfHcgYakreBjrHwatXKbz+IoIdYLxrKim2MjW0Q=="
@@ -1473,20 +1479,26 @@
         "json-bigint"
       ]
     },
+    "generator-function@2.0.1": {
+      "integrity": "sha512-SFdFmIJi+ybC0vjlHN0ZGVGHc3lgE0DxPAT0djjVg+kjOnSqclqmj0KQ7ykTOLP6YxoqOvuAODGdcHJn+43q3g=="
+    },
     "gensync@1.0.0-beta.2": {
       "integrity": "sha512-3hN7NaskYvMDLQY55gnW3NQ+mesEAepTqlg+VEbj7zzqEMBVNhzcGYYeqFo/TlYz6eQiFcp1HcsCZO+nGgS8zg=="
     },
     "get-east-asian-width@1.5.0": {
       "integrity": "sha512-CQ+bEO+Tva/qlmw24dCejulK5pMzVnUOFOijVogd3KQs07HnRIgp8TGipvCCRT06xeYEbpbgwaCxglFyiuIcmA=="
     },
-    "get-intrinsic@1.3.0": {
-      "integrity": "sha512-9fSjSaos/fRIVIp+xSJlE6lfwhES7LNtKaCBIamHsjr2na1BiABJPo0mOjjz8GJDURarmCPGqaiVg5mfjb98CQ==",
+    "get-intrinsic@1.3.2": {
+      "integrity": "sha512-o5Gl5nl0wVPUgfrwuy7ALBD75jqN3BmAYUmd0+nn5OiRaJByHKuJJBh2VTqny43STuxj3UPsjXnXPzBklwpLYQ==",
       "dependencies": [
+        "async-function",
+        "async-generator-function",
         "call-bind-apply-helpers",
         "es-define-property",
         "es-errors",
         "es-object-atoms",
         "function-bind",
+        "generator-function",
         "get-proto",
         "gopd",
         "has-symbols",
@@ -2249,7 +2261,7 @@
       "npm:@preact/preset-vite@2.10.2",
       "npm:@preact/signals@2.1.1",
       "npm:@tailwindcss/vite@4.2.1",
-      "npm:@uriv/chaff@~0.4.60",
+      "npm:@uriv/chaff@~0.4.73",
       "npm:posthog-js@^1.458.0",
       "npm:preact-iso@2.9.1",
       "npm:preact@10.26.7",
