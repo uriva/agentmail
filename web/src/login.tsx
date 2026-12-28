@@ -1,16 +1,135 @@
 import { useLocation } from "preact-iso";
 import { useEffect, useState } from "preact/hooks";
-import { validateSignupEmail } from "../../src/signupEmail.ts";
+import {
+  extractEmailDomain,
+  isBlockedSignupDomain,
+  isOwnSignupDomain,
+  validateSignupEmail,
+} from "../../src/signupEmail.ts";
 import { auth, useAuth } from "./db.ts";
 import { resendCooldownSeconds, sanitizeNextPath } from "./onboardingUx.ts";
 import { getPosthog } from "./posthog.ts";
 
 export { sanitizeNextPath };
 
+export type EmailRejectionReason =
+  | "invalid_format"
+  | "own_domain"
+  | "disposable_domain";
+
+export type LoginErrorReason =
+  | "rate_limited"
+  | "code_expired"
+  | "invalid_code"
+  | "invalid_email"
+  | "invalid_request"
+  | "unauthorized"
+  | "network_error"
+  | "timeout"
+  | "server_error"
+  | "unknown_error";
+
+export const classifyEmailRejection = (
+  email: string,
+): EmailRejectionReason | null => {
+  const domain = extractEmailDomain(email);
+  return !domain
+    ? "invalid_format"
+    : isOwnSignupDomain(domain)
+    ? "own_domain"
+    : isBlockedSignupDomain(domain)
+    ? "disposable_domain"
+    : null;
+};
+
+const readErrorStatus = (err: unknown): number | null =>
+  typeof err === "object" && err !== null && "status" in err &&
+    typeof err.status === "number"
+    ? err.status
+    : null;
+
+const readErrorBody = (err: unknown): { type: string; message: string } => {
+  if (typeof err !== "object" || err === null || !("body" in err)) {
+    return { type: "", message: "" };
+  }
+  const { body } = err;
+  if (typeof body !== "object" || body === null) {
+    return { type: "", message: "" };
+  }
+  return {
+    type: "type" in body && typeof body.type === "string"
+      ? body.type.toLowerCase()
+      : "",
+    message: "message" in body && typeof body.message === "string"
+      ? body.message.toLowerCase()
+      : "",
+  };
+};
+
+const readErrorMessage = (err: unknown, bodyMessage: string): string =>
+  bodyMessage
+    ? bodyMessage
+    : typeof err === "string"
+    ? err.toLowerCase()
+    : err instanceof Error
+    ? err.message.toLowerCase()
+    : typeof err === "object" && err !== null && "message" in err &&
+        typeof err.message === "string"
+    ? err.message.toLowerCase()
+    : "";
+
+export const classifyLoginError = (
+  err: unknown,
+  stage: "send" | "verify",
+): LoginErrorReason => {
+  const status = readErrorStatus(err);
+  const { type: bodyType, message: bodyMessage } = readErrorBody(err);
+  const message = readErrorMessage(err, bodyMessage);
+
+  return status === 429 || bodyType.includes("rate") ||
+      message.includes("rate") || message.includes("too many")
+    ? "rate_limited"
+    : bodyType.includes("expired") || message.includes("expired")
+    ? "code_expired"
+    : message.includes("failed to fetch") || message.includes("network") ||
+        message.includes("load failed") || message.includes("offline")
+    ? "network_error"
+    : message.includes("timeout") || message.includes("timed out")
+    ? "timeout"
+    : stage === "verify" &&
+        (bodyType === "record-not-found" ||
+          message.includes("record not found") ||
+          message.includes("invalid") ||
+          message.includes("incorrect") ||
+          message.includes("wrong") ||
+          message.includes("mismatch"))
+    ? "invalid_code"
+    : stage === "send" &&
+        (message.includes("invalid email") || message.includes("malformed"))
+    ? "invalid_email"
+    : status === 401 || status === 403
+    ? "unauthorized"
+    : status === 400 || bodyType === "param-malformed"
+    ? "invalid_request"
+    : status !== null && status >= 500
+    ? "server_error"
+    : "unknown_error";
+};
+
+const captureLoginEvent = (
+  event: string,
+  properties: Record<string, string | boolean>,
+) => {
+  getPosthog().then((posthog) => {
+    if (!posthog) return;
+    posthog.capture(event, properties);
+  }).catch(() => {});
+};
+
 const readNextPath = (): string =>
   sanitizeNextPath(new URLSearchParams(window.location.search).get("next"));
 
-const Login = () => {
+export const Login = () => {
   const { user } = useAuth();
   const { route } = useLocation();
 
@@ -41,6 +160,9 @@ const Login = () => {
     const trimmedEmail = email.trim();
     const validationError = validateSignupEmail(trimmedEmail);
     if (validationError) {
+      captureLoginEvent("login_email_rejected", {
+        reason: classifyEmailRejection(trimmedEmail) ?? "invalid_format",
+      });
       setError(validationError);
       return;
     }
@@ -53,13 +175,17 @@ const Login = () => {
       getPosthog().then((posthog) => {
         if (!posthog) return;
         posthog.capture(isResend ? "login_code_resent" : "login_code_sent");
-      });
+      }).catch(() => {});
       setStep("code");
       setResendCooldown(resendCooldownSeconds);
       if (isResend) {
         setNotice("Sent a new login code to your email.");
       }
     } catch (e) {
+      captureLoginEvent("login_code_failed", {
+        reason: classifyLoginError(e, "send"),
+        is_resend: isResend,
+      });
       setError(e instanceof Error ? e.message : "Failed to send code");
     }
     setLoading(false);
@@ -77,10 +203,13 @@ const Login = () => {
       getPosthog().then((posthog) => {
         if (!posthog) return;
         posthog.capture("login_verified");
-      });
+      }).catch(() => {});
       route(readNextPath(), true);
       return;
     } catch (e) {
+      captureLoginEvent("login_verify_failed", {
+        reason: classifyLoginError(e, "verify"),
+      });
       setError(e instanceof Error ? e.message : "Invalid code");
     }
     setLoading(false);
@@ -89,9 +218,12 @@ const Login = () => {
   return (
     <div class="flex items-center justify-center min-h-[60vh]">
       <div class="w-full max-w-sm bg-slate-800 rounded-xl p-8 border border-slate-700">
-        <h1 class="text-2xl font-bold text-white mb-2">Sign in</h1>
+        <h1 class="text-2xl font-bold text-white leading-tight mb-2">
+          Sign in or create your free inbox
+        </h1>
         <p class="text-slate-400 text-sm mb-6">
-          Access your AgentMail dashboard
+          Free 30-day trial, no card required. Enter your email to get a
+          one-time code.
         </p>
 
         {error && (
@@ -113,7 +245,7 @@ const Login = () => {
               <input
                 type="email"
                 value={email}
-                onInput={(e) => setEmail((e.target as HTMLInputElement).value)}
+                onInput={(e) => setEmail(e.currentTarget.value)}
                 placeholder="you@company.com"
                 class="w-full px-3 py-2 bg-slate-900 border border-slate-600 rounded-lg text-white placeholder:text-slate-500 focus:outline-none focus:border-blue-500 mb-2"
                 onKeyDown={(e) => e.key === "Enter" && sendCode(false)}
@@ -127,7 +259,7 @@ const Login = () => {
                 disabled={loading || !email}
                 class="w-full py-2 px-4 bg-blue-600 hover:bg-blue-500 disabled:bg-slate-600 disabled:cursor-not-allowed text-white rounded-lg font-medium transition-colors"
               >
-                {loading ? "Sending..." : "Send login code"}
+                {loading ? "Sending..." : "Send one-time code"}
               </button>
             </div>
           )
@@ -140,7 +272,7 @@ const Login = () => {
               <input
                 type="text"
                 value={code}
-                onInput={(e) => setCode((e.target as HTMLInputElement).value)}
+                onInput={(e) => setCode(e.currentTarget.value)}
                 placeholder="123456"
                 class="w-full px-3 py-2 bg-slate-900 border border-slate-600 rounded-lg text-white placeholder:text-slate-500 focus:outline-none focus:border-blue-500 mb-4 text-center text-2xl tracking-widest"
                 onKeyDown={(e) => e.key === "Enter" && verifyCode()}
@@ -181,7 +313,7 @@ const Login = () => {
           )}
 
         <p class="mt-6 text-xs text-slate-400 text-center leading-relaxed">
-          By signing in, you agree to our{" "}
+          By continuing, you agree to our{" "}
           <a href="/terms" class="text-blue-400 hover:text-blue-300 underline">
             Terms of Service
           </a>{" "}
@@ -198,5 +330,3 @@ const Login = () => {
     </div>
   );
 };
-
-export { Login };
