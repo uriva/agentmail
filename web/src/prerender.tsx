@@ -37,14 +37,15 @@ const routeMeta: Record<string, RouteMeta> = {
       "Quickstart & reference for AgentMail's REST API, Streamable HTTP remote MCP server, HMAC webhooks, read-only keys, and custom domains ($1/mo, MIT).",
   },
   "/pricing": {
-    title: "AgentMail Pricing — $1/mo per Inbox, $5 Prepaid (MIT)",
+    title: "AgentMail Pricing: $1/mo per Inbox, Free 30-Day Trial ($5 Prepaid)",
     description:
-      "1 inbox free for 30 days, then $1/month per active mailbox or custom domain from a $5 prepaid balance that never expires. Zero monthly platform fees.",
+      "Free 30-day trial, then $1/month per inbox & $1/month custom domains ($5 prepaid minimum, no subscription): 100 inboxes = $100/mo, 1,000 = $1,000/mo.",
   },
   "/compare": {
-    title: "AgentMail (theagentmail.net) vs agentmail.to vs DIY",
+    title:
+      "AgentMail Alternatives: vs agentmail.to, Mailosaur, MailSlurp & Resend",
     description:
-      "Side-by-side comparison of open-source AgentMail ($1/mo flat, MIT, Cloudflare Workers) vs agentmail.to ($200/mo Startup) and DIY email.",
+      "Compare open-source AgentMail (theagentmail.net, $1/mo prepaid, MIT) vs agentmail.to, Mailosaur, MailSlurp & Resend ($20–$100+/mo alternatives).",
   },
   "/compare/agentmail-vs-resend": {
     title: "AgentMail vs Resend vs Nylas — 10 / 100 / 1,000 Inbox Pricing",
