@@ -124,7 +124,7 @@ Deno.test("MCP initialize/tools/call, api_key_first_used, and api_request_error 
         .link({ account: accId }),
     ]);
 
-    // 1. Unauthenticated MCP initialize emits no telemetry.
+    // 1. Unauthenticated MCP initialize, tools/list, unknown method, and parse errors emit no telemetry.
     const unauthInit = await mcpPost(null, {
       jsonrpc: "2.0",
       id: 1,
@@ -135,6 +135,27 @@ Deno.test("MCP initialize/tools/call, api_key_first_used, and api_request_error 
       },
     });
     assertEquals(unauthInit.status, 200);
+    const unauthToolsList = await mcpPost(null, {
+      jsonrpc: "2.0",
+      id: 11,
+      method: "tools/list",
+    });
+    assertEquals(unauthToolsList.status, 200);
+    const unauthMethodErr = await mcpPost(null, {
+      jsonrpc: "2.0",
+      id: 12,
+      method: "prompts/list",
+    });
+    assertEquals(unauthMethodErr.status, 200);
+    const unauthParseErr = await handleRequest(
+      new Request("https://api.theagentmail.net/mcp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{not-json",
+      }),
+    );
+    assertEquals(unauthParseErr.status, 400);
+    await waitBackgroundTasks();
     assertEquals(events.length, 0);
 
     // 2. First use of freshAccKey via MCP initialize emits api_key_first_used + mcp_initialized.
@@ -375,7 +396,164 @@ Deno.test("MCP initialize/tools/call, api_key_first_used, and api_request_error 
       ),
     );
     assertEquals(notFoundRes.status, 404);
+
+    // 7b. Authenticated MCP tools/list emits mcp_tools_listed with org_id, scope, and tool_count.
+    const accToolsListRes = await mcpPost(freshAccKey, {
+      jsonrpc: "2.0",
+      id: 8,
+      method: "tools/list",
+    });
+    assertEquals(accToolsListRes.status, 200);
+    const accToolCount = (await accToolsListRes.json()).result.tools.length;
+
+    const roToolsListRes = await mcpPost(readOnlyKey, {
+      jsonrpc: "2.0",
+      id: 9,
+      method: "tools/list",
+    });
+    assertEquals(roToolsListRes.status, 200);
+    const roToolCount = (await roToolsListRes.json()).result.tools.length;
+
+    const orgToolsListRes = await mcpPost(orgKey, {
+      jsonrpc: "2.0",
+      id: 10,
+      method: "tools/list",
+    });
+    assertEquals(orgToolsListRes.status, 200);
+    const orgToolCount = (await orgToolsListRes.json()).result.tools.length;
+
+    // 7c. Authenticated MCP JSON-RPC errors emit mcp_rpc_error (zero PII) and HTTP 4xx emits api_request_error on "/mcp".
+    const methodNotFoundRes = await mcpPost(freshAccKey, {
+      jsonrpc: "2.0",
+      id: 11,
+      method: "prompts/list",
+    });
+    assertEquals(methodNotFoundRes.status, 200);
+
+    const piiMethodRes = await mcpPost(freshAccKey, {
+      jsonrpc: "2.0",
+      id: 12,
+      method: secretRecipient,
+    });
+    assertEquals(piiMethodRes.status, 200);
+
+    const invalidRpcRes = await mcpPost(freshAccKey, {
+      id: 13,
+    });
+    assertEquals(invalidRpcRes.status, 200);
+
+    const mcpParseErrRes = await handleRequest(
+      new Request("https://api.theagentmail.net/mcp", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${freshAccKey}`,
+          "Content-Type": "application/json",
+        },
+        body: "{broken-json",
+      }),
+    );
+    assertEquals(mcpParseErrRes.status, 400);
+
+    const mcpEmptyBatchRes = await mcpPost(readOnlyKey, []);
+    assertEquals(mcpEmptyBatchRes.status, 400);
     await waitBackgroundTasks();
+
+    const toolsListedEvents = events.filter((e) =>
+      e.event === "mcp_tools_listed"
+    );
+    assertEquals(toolsListedEvents, [
+      {
+        distinctId: orgId,
+        event: "mcp_tools_listed",
+        properties: {
+          org_id: orgId,
+          scope: "read_write",
+          tool_count: accToolCount,
+        },
+      },
+      {
+        distinctId: orgId,
+        event: "mcp_tools_listed",
+        properties: {
+          org_id: orgId,
+          scope: "read",
+          tool_count: roToolCount,
+        },
+      },
+      {
+        distinctId: orgId,
+        event: "mcp_tools_listed",
+        properties: {
+          org_id: orgId,
+          scope: "read_write",
+          tool_count: orgToolCount,
+        },
+      },
+    ]);
+
+    const rpcErrorEvents = events.filter((e) => e.event === "mcp_rpc_error");
+    assertEquals(rpcErrorEvents, [
+      {
+        distinctId: orgId,
+        event: "mcp_rpc_error",
+        properties: {
+          org_id: orgId,
+          scope: "read_write",
+          method: "tools/call",
+          rpc_error_code: -32601,
+        },
+      },
+      {
+        distinctId: orgId,
+        event: "mcp_rpc_error",
+        properties: {
+          org_id: orgId,
+          scope: "read_write",
+          method: "prompts/list",
+          rpc_error_code: -32601,
+        },
+      },
+      {
+        distinctId: orgId,
+        event: "mcp_rpc_error",
+        properties: {
+          org_id: orgId,
+          scope: "read_write",
+          method: "invalid_method",
+          rpc_error_code: -32601,
+        },
+      },
+      {
+        distinctId: orgId,
+        event: "mcp_rpc_error",
+        properties: {
+          org_id: orgId,
+          scope: "read_write",
+          method: "invalid_method",
+          rpc_error_code: -32600,
+        },
+      },
+      {
+        distinctId: orgId,
+        event: "mcp_rpc_error",
+        properties: {
+          org_id: orgId,
+          scope: "read_write",
+          method: "parse_error",
+          rpc_error_code: -32700,
+        },
+      },
+      {
+        distinctId: orgId,
+        event: "mcp_rpc_error",
+        properties: {
+          org_id: orgId,
+          scope: "read",
+          method: "batch",
+          rpc_error_code: -32600,
+        },
+      },
+    ]);
 
     const apiErrorEvents = events.filter((e) =>
       e.event === "api_request_error"
@@ -415,6 +593,30 @@ Deno.test("MCP initialize/tools/call, api_key_first_used, and api_request_error 
           path_pattern: "/v1/messages/:messageId",
           status: 404,
           error_code: "NOT_FOUND",
+        },
+      },
+      {
+        distinctId: orgId,
+        event: "api_request_error",
+        properties: {
+          org_id: orgId,
+          scope: "read_write",
+          method: "POST",
+          path_pattern: "/mcp",
+          status: 400,
+          error_code: "-32700",
+        },
+      },
+      {
+        distinctId: orgId,
+        event: "api_request_error",
+        properties: {
+          org_id: orgId,
+          scope: "read",
+          method: "POST",
+          path_pattern: "/mcp",
+          status: 400,
+          error_code: "-32600",
         },
       },
     ]);

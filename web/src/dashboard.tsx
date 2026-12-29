@@ -8,6 +8,7 @@ import {
 import { defaultEmailDomain, validateMailboxDraft } from "./mailboxAddress.ts";
 import type { MailboxValidationResult } from "./mailboxAddress.ts";
 import {
+  buildMcpTestPrompt,
   closedApiKeyPanel,
   panelAfterAutoCreate,
   panelAfterCreate,
@@ -1685,6 +1686,7 @@ const AccountApiKey = ({
   const [copiedCurl, setCopiedCurl] = useState(false);
   const [copiedPrompt, setCopiedPrompt] = useState(false);
   const [copiedMcp, setCopiedMcp] = useState(false);
+  const [copiedMcpTestPrompt, setCopiedMcpTestPrompt] = useState(false);
   const [startedAsAutoCreate] = useState(autoCreate);
 
   const handleCreate = async () => {
@@ -1806,6 +1808,22 @@ const AccountApiKey = ({
     }
   };
 
+  const handleCopyMcpTestPrompt = async () => {
+    captureDashboardEvent("mcp_test_prompt_copied", {
+      org_id: orgId,
+      mailbox_id: accountId,
+      scope: createdKeyScope,
+    });
+    const prompt = buildMcpTestPrompt(accountAddress, createdKeyScope);
+    try {
+      await navigator.clipboard.writeText(prompt);
+      setCopiedMcpTestPrompt(true);
+      setTimeout(() => setCopiedMcpTestPrompt(false), 2000);
+    } catch {
+      // fallback
+    }
+  };
+
   const keys = data?.apiKeys ?? [];
 
   return (
@@ -1861,6 +1879,17 @@ const AccountApiKey = ({
                 class="px-2.5 py-1 bg-purple-600 hover:bg-purple-500 text-white text-xs rounded transition-colors"
               >
                 {copiedMcp ? "MCP Copied!" : "Copy Claude MCP"}
+              </button>
+              <button
+                onClick={handleCopyMcpTestPrompt}
+                title={createdKeyScope === "read"
+                  ? "Copy a ready-to-paste Claude Code prompt to list messages via MCP"
+                  : `Copy a ready-to-paste Claude Code prompt to send a test email to ${accountAddress} via MCP`}
+                class="px-2.5 py-1 bg-indigo-600 hover:bg-indigo-500 text-white text-xs rounded transition-colors"
+              >
+                {copiedMcpTestPrompt
+                  ? "Test Prompt Copied!"
+                  : "Copy test prompt"}
               </button>
               <button
                 onClick={() => handleCopyPrompt(createdKey)}

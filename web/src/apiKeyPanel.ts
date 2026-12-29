@@ -29,3 +29,17 @@ export const panelAfterAutoCreate = (panel: ApiKeyPanel): ApiKeyPanel => ({
   ...panel,
   autoCreateFor: null,
 });
+
+export const buildMcpTestPrompt = (
+  mailboxAddress?: string,
+  scope?: "read_write" | "read",
+): string => {
+  const address = (mailboxAddress ?? "").trim();
+  return scope === "read"
+    ? address
+      ? `Use the agentmail MCP tools to list my messages in ${address} and summarize the latest email.`
+      : "Use the agentmail MCP tools to list my messages and summarize the latest email."
+    : address
+    ? `Use the agentmail MCP tools to send a quick test email to ${address} with subject "AgentMail test" and then list my messages to verify it arrived.`
+    : 'Use the agentmail MCP tools to check my mailbox, send a quick test email to it with subject "AgentMail test", and then list my messages to verify it arrived.';
+};
