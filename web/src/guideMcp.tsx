@@ -131,6 +131,14 @@ export const GuideMcp = () => {
         >
           MCP API reference
         </a>
+        <a
+          href="https://glama.ai/mcp/connectors/net.theagentmail/agentmail"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="px-5 py-2.5 border border-slate-700 hover:border-slate-500 text-slate-300 font-medium rounded-lg transition-colors"
+        >
+          Glama MCP Connector ↗
+        </a>
       </div>
 
       <div class="rounded-2xl border border-slate-700 bg-slate-900/70 p-6 mb-8 space-y-4">
@@ -154,6 +162,29 @@ export const GuideMcp = () => {
           Or paste into Cursor / OpenCode / MCP JSON config
         </h2>
         <CodeBlock lang="json" code={jsonConfig} />
+        <p class="text-slate-400 text-xs pt-1">
+          Published in the Official MCP Registry as{" "}
+          <code class="text-slate-200">net.theagentmail/agentmail</code> and
+          listed on{" "}
+          <a
+            href="https://glama.ai/mcp/connectors/net.theagentmail/agentmail"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="text-blue-400 hover:text-blue-300 underline"
+          >
+            Glama MCP Connectors
+          </a>{" "}
+          (browse tools, inspect quality score, or test online via{" "}
+          <a
+            href="https://glama.ai/mcp/inspector"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="text-blue-400 hover:text-blue-300 underline"
+          >
+            Glama MCP Inspector
+          </a>
+          ).
+        </p>
       </div>
 
       <div class="mb-10">
