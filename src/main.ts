@@ -26,6 +26,10 @@ import {
   syncOnboardingCheckout,
 } from "./handlers/billing.ts";
 import {
+  handleAiCatalog,
+  handleMcpServerCard,
+} from "./handlers/discovery.ts";
+import {
   createDomain,
   deleteDomain,
   getDomain,
@@ -454,6 +458,24 @@ const routes: readonly Route[] = [
   route("POST", "/mcp", handleMcp, "optionalApiKeyOrUserToken"),
   route("DELETE", "/mcp", handleMcpDelete, "none"),
 
+  // AI Catalog & MCP Server Card discovery
+  route("GET", "/.well-known/ai-catalog.json", handleAiCatalog, "none"),
+  route("HEAD", "/.well-known/ai-catalog.json", handleAiCatalog, "none"),
+  route(
+    "GET",
+    "/.well-known/mcp/server-card.json",
+    handleMcpServerCard,
+    "none",
+  ),
+  route(
+    "HEAD",
+    "/.well-known/mcp/server-card.json",
+    handleMcpServerCard,
+    "none",
+  ),
+  route("GET", "/mcp/server-card", handleMcpServerCard, "none"),
+  route("HEAD", "/mcp/server-card", handleMcpServerCard, "none"),
+
   // Local mock attachment download (active only when AGENTMAIL_MOCK=1 or DENO_ENV=test)
   route(
     "GET",
@@ -596,8 +618,8 @@ const buildCorsHeaders = (
     "Access-Control-Allow-Origin": allowOrigin,
     "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
     "Access-Control-Allow-Headers":
-      "Content-Type, Authorization, X-Org-Id, Mcp-Session-Id, MCP-Protocol-Version",
-    "Access-Control-Expose-Headers": "Mcp-Session-Id",
+      "Content-Type, Authorization, X-Org-Id, Mcp-Session-Id, MCP-Protocol-Version, If-None-Match",
+    "Access-Control-Expose-Headers": "Mcp-Session-Id, ETag",
     ...(isDashboardRoute ? { Vary: "Origin" } : {}),
   };
 };
