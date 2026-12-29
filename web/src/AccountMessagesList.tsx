@@ -220,7 +220,15 @@ export const AccountMessagesList = ({
               const isExpanded = expandedMessageId === msg.id;
               const isSpam = msg.status === "spam";
               const isBlocked = msg.status === "blocked";
-              const toList = Array.isArray(msg.to) ? msg.to : [String(msg.to)];
+              const toList = Array.isArray(msg.to)
+                ? msg.to.filter(
+                  (addr): addr is string =>
+                    typeof addr === "string" && addr.length > 0,
+                )
+                : typeof msg.to === "string" && msg.to.length > 0
+                ? [msg.to]
+                : [];
+              const toDisplay = toList.join(", ") || "(unknown recipient)";
               const ccList = Array.isArray(msg.cc) ? msg.cc : [];
               const bccList = Array.isArray(msg.bcc) ? msg.bcc : [];
               return (
@@ -233,7 +241,8 @@ export const AccountMessagesList = ({
                       const isOpening = !isExpanded;
                       setExpandedMessageId(isOpening ? msg.id : null);
                       if (isOpening && isBlocked) {
-                        import("posthog-js").then(({ posthog }) => {
+                        getPosthog().then((posthog) => {
+                          if (!posthog) return;
                           posthog.capture("blocked_email_opened", {
                             org_id: orgId,
                             mailbox_id: accountId,
@@ -261,7 +270,7 @@ export const AccountMessagesList = ({
                       <div class="text-xs text-slate-400 truncate">
                         {msg.direction === "inbound"
                           ? `From: ${msg.from}`
-                          : `To: ${accountAddress}`}
+                          : `To: ${toDisplay}`}
                       </div>
                     </div>
                     <div class="text-right flex-shrink-0">
@@ -299,7 +308,7 @@ export const AccountMessagesList = ({
                           <span class="text-slate-500 w-12 flex-shrink-0">
                             To
                           </span>
-                          <span class="text-white">{toList.join(", ")}</span>
+                          <span class="text-white">{toDisplay}</span>
                         </div>
                         {ccList.length > 0 && (
                           <div class="flex gap-2">

@@ -509,9 +509,13 @@ const listMessages = async (
     );
   }
 
+  const sortedMessages = account.messages.toSorted(
+    (a, b) => (b.timestamp ?? 0) - (a.timestamp ?? 0),
+  );
+
   return Response.json(
     {
-      data: account.messages.map((m) => ({
+      data: sortedMessages.map((m) => ({
         id: m.id,
         from: m.from,
         to: m.to,

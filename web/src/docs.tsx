@@ -157,7 +157,7 @@ const Docs = () => {
           </h4>
           <CodeBlock
             code={`curl -X POST https://api.theagentmail.net/v1/accounts \\
-  -H "Authorization: Bearer am_org_..." \\
+  -H "Authorization: Bearer am_..." \\
   -H "Content-Type: application/json" \\
   -d '{"address": "my-agent@theagentmail.net"}'`}
           />
@@ -173,7 +173,7 @@ const Docs = () => {
           </p>
           <CodeBlock
             code={`curl -X POST https://api.theagentmail.net/v1/accounts/ACCOUNT_ID/api-keys \\
-  -H "Authorization: Bearer am_org_..." \\
+  -H "Authorization: Bearer am_..." \\
   -H "Content-Type: application/json" \\
   -d '{"name": "my-agent-key"}'`}
           />
@@ -503,8 +503,7 @@ const Docs = () => {
     "from": "my-agent@theagentmail.net",
     "to": ["human@example.com"],
     "subject": "Hello from my agent",
-    "direction": "outbound",
-    "status": "queued",
+    "status": "sent",
     "timestamp": 1709136000000
   }
 }`}
@@ -549,8 +548,8 @@ const Docs = () => {
     "from": "sender@gmail.com",
     "to": ["my-agent@theagentmail.net"],
     "subject": "Re: Hello",
-    "text": "Full message body...",
-    "html": "<p>Full HTML body...</p>",
+    "bodyText": "Full message body...",
+    "bodyHtml": "<p>Full HTML body...</p>",
     "direction": "inbound",
     "status": "received",
     "timestamp": 1709137000000,
@@ -830,12 +829,15 @@ const verifyWebhook = (
         path="/v1/billing/checkout"
         description={`Create a Stripe checkout session to top up ${planDetails.topup.priceDisplay} into your organization's prepaid balance.`}
       >
-        <p class="text-xs text-slate-500 mb-2">Request body (optional)</p>
+        <p class="text-xs text-slate-500 mb-2">
+          Request body (optional; redirect URLs must be on{" "}
+          <code>https://theagentmail.net</code>)
+        </p>
         <CodeBlock
           lang="json"
           code={`{
-  "successUrl": "https://my-app.example.com/billing?status=success",
-  "cancelUrl": "https://my-app.example.com/billing?status=cancelled"
+  "successUrl": "https://theagentmail.net/app?checkout=success&session_id={CHECKOUT_SESSION_ID}",
+  "cancelUrl": "https://theagentmail.net/app?checkout=cancelled"
 }`}
         />
         <p class="text-xs text-slate-500 mt-4 mb-2">Response (200)</p>
@@ -910,7 +912,7 @@ const verifyWebhook = (
   "data": {
     "id": "key_123",
     "key": "am_abc123...",
-    "prefix": "am_abc1",
+    "prefix": "am_abc1234",
     "name": "My agent's key",
     "scope": "read_write",
     "createdAt": 1709136000000
@@ -1163,18 +1165,12 @@ messages = requests.get(
           wire up webhooks without extra docs.
         </p>
         <p>
-          If your agent runs on{" "}
-          <a
-            href="https://opencode.ai"
-            class="text-blue-400 hover:text-blue-300"
-          >
-            OpenCode
-          </a>
-          , you can also install the AgentMail skill directly:
+          Install the standard AgentSkill for Claude Code, OpenCode, Cursor,
+          Codex, and other compatible agents:
         </p>
       </div>
       <div class="mt-4">
-        <CodeBlock code={`opencode skill install agentmail`} />
+        <CodeBlock code={`npx skills add uriva/agentmail --skill theagentmail`} />
       </div>
     </Section>
 

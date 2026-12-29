@@ -36,7 +36,7 @@
 
 Pass `Authorization: Bearer am_...` on every request.
 
-1. **Org-scoped key** (`am_org_...`, created in dashboard at https://theagentmail.net/app):
+1. **Org-scoped key** (`am_...`, created in dashboard at https://theagentmail.net/app):
    - Full org access: create/list/delete mailboxes, mint account-scoped keys, send/receive, webhooks, check balance, create Stripe checkout URLs.
 2. **Account-scoped key** (`am_...`, created via `POST /v1/accounts/:accountId/api-keys` or dashboard):
    - Scoped to one mailbox (safe to give directly to an individual AI agent).

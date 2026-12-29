@@ -81,12 +81,18 @@ export const CustomDomainsSection = ({
   userToken,
   isAdmin,
   onTopup,
+  topupLoading,
+  topupError,
+  onDismissTopupError,
   onCreateMailbox,
 }: {
   orgId: string;
   userToken: string;
   isAdmin?: boolean;
   onTopup?: () => void;
+  topupLoading?: boolean;
+  topupError?: string | null;
+  onDismissTopupError?: () => void;
   onCreateMailbox: (domainName: string) => void;
 }) => {
   const { isLoading, error, data } = useQuery({
@@ -280,9 +286,25 @@ export const CustomDomainsSection = ({
             <button
               type="button"
               onClick={onTopup}
-              class="px-3 py-1 bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium rounded-lg transition-colors flex-shrink-0"
+              disabled={topupLoading}
+              class="px-3 py-1 bg-blue-600 hover:bg-blue-500 disabled:bg-slate-700 text-white text-xs font-medium rounded-lg transition-colors flex-shrink-0"
             >
-              Add $5.00 Balance →
+              {topupLoading ? "Opening Stripe..." : "Add $5.00 Balance →"}
+            </button>
+          )}
+        </div>
+      )}
+
+      {topupError && (
+        <div class="mb-4 p-3 bg-red-950/40 border border-red-700/60 rounded-lg text-red-200 text-xs flex items-center justify-between gap-3">
+          <span>{topupError}</span>
+          {onDismissTopupError && (
+            <button
+              type="button"
+              onClick={onDismissTopupError}
+              class="text-slate-300 hover:text-white flex-shrink-0"
+            >
+              Dismiss
             </button>
           )}
         </div>
