@@ -1,5 +1,17 @@
 import { useAuth } from "./db.ts";
+import { getPosthog } from "./posthog.ts";
 import { planDetails } from "../../src/planData.ts";
+
+const trackCompareCtaClick = (label: string) => {
+  getPosthog().then((posthog) => {
+    if (!posthog) return;
+    posthog.capture("compare_cta_clicked", {
+      path: "/compare",
+      label,
+      location: "hero",
+    });
+  }).catch(() => {});
+};
 
 const githubUrl = "https://github.com/uriva/agentmail";
 
@@ -178,6 +190,21 @@ export const Compare = () => {
           $20–$100+/mo SaaS tiers from agentmail.to, Mailosaur, MailSlurp, or
           DIY Resend stacks.
         </p>
+        <div class="flex flex-wrap items-center gap-3 mt-6">
+          <a
+            href={ctaHref}
+            onClick={() => trackCompareCtaClick("Create a free inbox →")}
+            class="px-5 py-2.5 bg-blue-600 hover:bg-blue-500 text-white font-medium rounded-lg transition-colors"
+          >
+            Create a free inbox →
+          </a>
+          <a
+            href="/pricing"
+            class="px-5 py-2.5 border border-slate-600 hover:border-slate-400 text-slate-200 font-medium rounded-lg transition-colors"
+          >
+            See $1/mo pricing
+          </a>
+        </div>
       </div>
 
       <div class="overflow-x-auto rounded-2xl border border-slate-700 bg-slate-900/60 mb-12">

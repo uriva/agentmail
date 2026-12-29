@@ -54,10 +54,11 @@ const Pricing = () => {
         AgentMail Pricing
       </h1>
       <p class="text-slate-400 text-center mb-10 max-w-2xl mx-auto">
-        Free {limits.trialDays}-day trial, then {rental.priceDisplay}/month per
-        active inbox and ${limits.customDomainMonthlyCostDollars}/month custom
-        domains from a {topup.priceDisplay} prepaid minimum (no subscription,
-        funds never expire). 100% open source (MIT).
+        Start with a free {limits.trialDays}-day inbox (no card required), then{" "}
+        {rental.priceDisplay}/month per active inbox and $
+        {limits.customDomainMonthlyCostDollars}/month custom domains. Skip
+        $20–$200/mo subscriptions — {topup.priceDisplay} prepaid minimum,
+        balance never expires. 100% open source (MIT).
       </p>
       <div class="grid sm:grid-cols-2 gap-6 max-w-2xl mx-auto">
         <div class="bg-slate-800/50 border border-slate-700 rounded-xl p-8 flex flex-col">
