@@ -701,13 +701,32 @@ const sanitizeClientName = (
   return normalized && !hasSensitiveToken(normalized) ? normalized : undefined;
 };
 
-const sanitizeToolName = (raw: string): string => {
+const sanitizeIdentifier = (raw: unknown, fallback: string): string => {
+  if (typeof raw !== "string") return fallback;
   const trimmed = raw.trim().slice(0, 64);
   return trimmed &&
       /^[A-Za-z0-9_.:/-]{1,64}$/.test(trimmed) &&
       !hasSensitiveToken(trimmed)
     ? trimmed
-    : "invalid_tool_name";
+    : fallback;
+};
+
+const sanitizeToolName = (raw: string): string =>
+  sanitizeIdentifier(raw, "invalid_tool_name");
+
+const captureMcpRpcError = (
+  orgId: string,
+  scope: ApiKeyScope,
+  method: unknown,
+  rpcErrorCode: number,
+): void => {
+  if (!orgId) return;
+  captureEvent(orgId, "mcp_rpc_error", {
+    org_id: orgId,
+    scope,
+    method: sanitizeIdentifier(method, "invalid_method"),
+    rpc_error_code: rpcErrorCode,
+  });
 };
 
 const extractToolErrorCode = (text: string, status: number): string => {
@@ -731,6 +750,7 @@ const processRpcMessage = async (
   const effectiveScope: ApiKeyScope = scope ?? "read_write";
   const isReadOnly = effectiveScope === "read";
   if (!rpc || rpc.jsonrpc !== "2.0" || typeof rpc.method !== "string") {
+    captureMcpRpcError(orgId, effectiveScope, rpc?.method, -32600);
     return jsonRpcErrorBody(null, -32600, "Invalid JSON-RPC request");
   }
 
@@ -762,9 +782,15 @@ const processRpcMessage = async (
     });
   }
   if (rpc.method === "tools/list") {
-    return jsonRpcResultBody(id, {
-      tools: buildToolList(Boolean(accountId) || !orgId, isReadOnly),
-    });
+    const tools = buildToolList(Boolean(accountId) || !orgId, isReadOnly);
+    if (orgId) {
+      captureEvent(orgId, "mcp_tools_listed", {
+        org_id: orgId,
+        scope: effectiveScope,
+        tool_count: tools.length,
+      });
+    }
+    return jsonRpcResultBody(id, { tools });
   }
   if (rpc.method === "tools/call") {
     if (!orgId) {
@@ -791,6 +817,7 @@ const processRpcMessage = async (
         ok: false,
         error_code: "UNKNOWN_TOOL",
       });
+      captureMcpRpcError(orgId, effectiveScope, rpc.method, -32601);
       return jsonRpcErrorBody(id, -32601, `Unknown tool: ${name}`);
     }
     const res = await pending;
@@ -808,6 +835,7 @@ const processRpcMessage = async (
     });
   }
 
+  captureMcpRpcError(orgId, effectiveScope, rpc.method, -32601);
   return jsonRpcErrorBody(id, -32601, `Method not found: ${rpc.method}`);
 };
 
@@ -846,12 +874,14 @@ export const handleMcp = async (
   accountId?: string,
   scope?: ApiKeyScope,
 ): Promise<Response> => {
+  const effectiveScope: ApiKeyScope = scope ?? "read_write";
   const payload = (await req.json().catch(() => null)) as
     | JsonRpcRequest
     | JsonRpcRequest[]
     | null;
 
   if (!payload || typeof payload !== "object") {
+    captureMcpRpcError(orgId, effectiveScope, "parse_error", -32700);
     return Response.json(
       jsonRpcErrorBody(null, -32700, "Parse error"),
       { status: 400 },
@@ -860,6 +890,7 @@ export const handleMcp = async (
 
   if (Array.isArray(payload)) {
     if (payload.length === 0) {
+      captureMcpRpcError(orgId, effectiveScope, "batch", -32600);
       return Response.json(
         jsonRpcErrorBody(null, -32600, "Empty batch"),
         { status: 400 },

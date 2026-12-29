@@ -91,11 +91,21 @@ type Route = {
   readonly authType: AuthType;
 };
 
+const isTrackedApiPath = (pathPattern: string): boolean =>
+  pathPattern.startsWith("/v1/") || pathPattern === "/mcp";
+
+const extractNestedErrorCode = (error: unknown): string | undefined =>
+  error && typeof error === "object" && "code" in error
+    ? safeErrorCode(
+      typeof error.code === "number" ? String(error.code) : error.code,
+    )
+    : safeErrorCode(error);
+
 const extractResponseErrorCode = (parsed: unknown): string | undefined => {
   if (!parsed || typeof parsed !== "object") return undefined;
   const fromCode = "code" in parsed ? safeErrorCode(parsed.code) : undefined;
   return fromCode ??
-    ("error" in parsed ? safeErrorCode(parsed.error) : undefined);
+    ("error" in parsed ? extractNestedErrorCode(parsed.error) : undefined);
 };
 
 const captureApiRequestError = (
@@ -106,7 +116,7 @@ const captureApiRequestError = (
   status: number,
   errorCode?: string,
 ): void => {
-  if (!orgId || !pathPattern.startsWith("/v1/") || status < 400) return;
+  if (!orgId || !isTrackedApiPath(pathPattern) || status < 400) return;
   captureEvent(orgId, "api_request_error", {
     org_id: orgId,
     scope,
@@ -124,7 +134,7 @@ const trackApiResponseError = (
   pathPattern: string,
   response: Response,
 ): void => {
-  if (!orgId || !pathPattern.startsWith("/v1/") || response.status < 400) return;
+  if (!orgId || !isTrackedApiPath(pathPattern) || response.status < 400) return;
   const contentType = response.headers.get("content-type") ?? "";
   if (!contentType.includes("application/json")) {
     captureApiRequestError(orgId, scope, method, pathPattern, response.status);
