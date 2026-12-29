@@ -24,8 +24,10 @@ const rules = {
     allow: {
       view:
         "auth.id != null && (auth.id == data.id || auth.id in data.ref('organizations.members.id'))",
-      create: "data.email != null && !data.email.endsWith('@theagentmail.net')",
+      create:
+        "data.email != null && !data.email.endsWith('@theagentmail.net') && data.phone == null && data.phoneVerified == null",
       update: "false",
+      delete: "false",
     },
     fields: {
       phone: "auth.id != null && auth.id == data.id",
