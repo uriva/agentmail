@@ -187,6 +187,7 @@ Deno.test("mailbox and inbound analytics include only organization and mailbox i
     assert(dashboardPageSource.includes('"agent_prompt_copied"'));
     assert(dashboardPageSource.includes('"curl_snippet_copied"'));
     assert(dashboardPageSource.includes('"topup_cta_clicked"'));
+    assert(dashboardPageSource.includes('"zero_mailbox_hero_viewed"'));
     assert(dashboardPageSource.includes('"zero_mailbox_hero_create_clicked"'));
     assert(dashboardPageSource.includes("Create your first inbox"));
     assert(

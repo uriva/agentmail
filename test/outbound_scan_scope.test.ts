@@ -226,7 +226,9 @@ Deno.test("Owner-domain mailbox sends generic copy but still rejects the hardcod
 
   const floor = await sendMail(orgKey, accountId, scamPhraseCopy);
   assertEquals(floor.status, 400);
-  assertEquals((await floor.json()).code, "SPAM_REJECTED");
+  const floorBody = await floor.json();
+  assertEquals(floorBody.code, "SPAM_REJECTED");
+  assert(!floorBody.error.includes("custom-domain"));
 });
 
 Deno.test({
@@ -308,7 +310,10 @@ Deno.test("Guard outage returns 503 GUARD_UNAVAILABLE without sending a spam war
     })
   )();
   assertEquals(blockedRes.status, 400);
-  assertEquals((await blockedRes.json()).code, "SPAM_REJECTED");
+  const blockedBody = await blockedRes.json();
+  assertEquals(blockedBody.code, "SPAM_REJECTED");
+  assert(blockedBody.error.includes("verified custom-domain mailbox"));
+  assert(blockedBody.error.includes("support@theagentmail.net"));
   await waitBackgroundTasks();
 
   const warningsAfterSpam = await db.query({

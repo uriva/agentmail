@@ -3,6 +3,7 @@ import { db, id } from "../db.ts";
 import { getUtcDayStart, isPayingOrg, planDetails } from "../planData.ts";
 import { sanitizeAttachmentFilename, withKeyedLock } from "../security.ts";
 import {
+  isSharedDomainAddress,
   scanOutboundEmail,
   type ScanResult,
   shouldScanOutboundContent,
@@ -54,6 +55,23 @@ const spamPatterns = [
   "security alert",
   "account suspended",
 ];
+
+const defaultSpamRejectedReason =
+  "Message rejected: content flagged as spam or phishing";
+
+const sharedDomainSpamHint =
+  "Send from a verified custom-domain mailbox to skip shared-domain outbound content filtering, or email support@theagentmail.net if this was a false positive.";
+
+const formatSpamRejectedError = ({
+  reason,
+  address,
+}: {
+  reason?: string;
+  address: string;
+}): string =>
+  isSharedDomainAddress(address)
+    ? `${reason ?? defaultSpamRejectedReason}. ${sharedDomainSpamHint}`
+    : (reason ?? defaultSpamRejectedReason);
 
 const containsSpam = (input: SendEmailInput): boolean => {
   const content = `${input.subject ?? ""} ${input.text ?? ""} ${
@@ -304,7 +322,7 @@ const sendMessage = async (
     const scanResult: ScanResult = containsSpam(input)
       ? {
         allowed: false,
-        reason: "Message rejected: content flagged as spam or phishing",
+        reason: defaultSpamRejectedReason,
       }
       : shouldScanOutboundContent(account)
       ? await scanOutboundEmail(input, orgId)
@@ -330,8 +348,10 @@ const sendMessage = async (
       }).catch((err) => console.error("[messages] Block notify error:", err));
       return Response.json(
         {
-          error: scanResult.reason ??
-            "Message rejected: content flagged as spam or phishing",
+          error: formatSpamRejectedError({
+            reason: scanResult.reason,
+            address: account.address,
+          }),
           code: "SPAM_REJECTED",
         },
         { status: 400 },
