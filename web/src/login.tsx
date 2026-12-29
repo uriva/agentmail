@@ -221,9 +221,13 @@ export const Login = () => {
         <h1 class="text-2xl font-bold text-white leading-tight mb-2">
           Sign in or create your free inbox
         </h1>
-        <p class="text-slate-400 text-sm mb-6">
+        <p class="text-slate-400 text-sm mb-3">
           Free 30-day trial, no card required. Enter your email to get a
           one-time code.
+        </p>
+        <p class="text-xs text-slate-400 leading-relaxed mb-6 rounded-lg border border-slate-700/80 bg-slate-900/50 px-3 py-2">
+          A $5 prepaid deposit skips SMS verification and unlocks
+          OTP/verification emails right away (no subscription).
         </p>
 
         {error && (

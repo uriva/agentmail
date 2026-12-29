@@ -2,8 +2,17 @@ import type { ComponentChildren } from "preact";
 import { CodeBlock } from "./CodeBlock.tsx";
 import { useAuth } from "./db.ts";
 import { planDetails } from "../../src/planData.ts";
+import { getPosthog } from "./posthog.ts";
 
 const githubUrl = "https://github.com/uriva/agentmail";
+
+const trackLandingCtaClick = (location: string, label: string) => {
+  const path = typeof window === "undefined" ? "/" : window.location.pathname;
+  getPosthog().then((posthog) => {
+    if (!posthog) return;
+    posthog.capture("landing_cta_clicked", { path, location, label });
+  }).catch(() => {});
+};
 
 const Section = ({
   children,
@@ -142,6 +151,7 @@ const Landing = () => {
             <div class="flex flex-wrap gap-3 mb-8">
               <a
                 href={ctaHref}
+                onClick={() => trackLandingCtaClick("hero", "Create an inbox")}
                 class="px-6 py-3 bg-blue-600 hover:bg-blue-500 text-white font-medium rounded-lg transition-colors shadow-sm"
               >
                 Create an inbox →
@@ -191,7 +201,7 @@ const Landing = () => {
             <div class="p-5">
               <CodeBlock code={curlExample} lang="bash" embedded />
             </div>
-            <div class="mx-5 mb-5 rounded-xl border border-white/10 bg-black/40 overflow-hidden">
+            <div class="mx-5 mb-3 rounded-xl border border-white/10 bg-black/40 overflow-hidden">
               <div class="px-4 py-2.5 border-b border-white/10 flex items-center justify-between">
                 <span class="font-mono text-xs text-slate-300">
                   ✉ deploy-bot@theagentmail.net
@@ -218,6 +228,10 @@ const Landing = () => {
                 </div>
               </div>
             </div>
+            <p class="px-5 pb-4 text-xs text-slate-400 leading-relaxed">
+              Regular emails work free for 30 days. OTP and verification codes
+              unlock immediately with a $5 prepaid deposit (no subscription).
+            </p>
           </div>
         </div>
       </Section>
@@ -399,6 +413,8 @@ const Landing = () => {
               s: planDetails.trial.durationDisplay,
               d: planDetails.trial.summary,
               cta: "Start free",
+              href: ctaHref,
+              location: "pricing_trial",
               hot: false,
             },
             {
@@ -407,6 +423,8 @@ const Landing = () => {
               s: planDetails.rental.periodDisplay,
               d: planDetails.rental.summary,
               cta: "Get started",
+              href: ctaHref,
+              location: "pricing_mailbox",
               hot: true,
             },
             {
@@ -415,6 +433,8 @@ const Landing = () => {
               s: planDetails.topup.periodDisplay,
               d: planDetails.topup.summary,
               cta: "See how",
+              href: "/pricing",
+              location: "pricing_topup",
               hot: false,
             },
           ].map((c) => (
@@ -435,7 +455,8 @@ const Landing = () => {
               </p>
               <p class="text-sm text-slate-400 mt-3 mb-6">{c.d}</p>
               <a
-                href={c.hot ? ctaHref : "/pricing"}
+                href={c.href}
+                onClick={() => trackLandingCtaClick(c.location, c.cta)}
                 class={`mt-auto text-center px-5 py-2.5 rounded-lg font-medium transition-colors ${
                   c.hot
                     ? "bg-blue-600 hover:bg-blue-500 text-white"
@@ -553,6 +574,8 @@ deno task dev:web    # UI on :3000`}
           <div class="flex gap-3 justify-center flex-wrap">
             <a
               href={ctaHref}
+              onClick={() =>
+                trackLandingCtaClick("footer_cta", "Create an inbox")}
               class="px-8 py-3.5 bg-blue-600 hover:bg-blue-500 text-white font-medium rounded-lg transition-colors text-lg shadow-sm"
             >
               Create an inbox →
