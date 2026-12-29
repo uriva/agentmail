@@ -27,6 +27,13 @@ import {
 } from "./onboardingUx.ts";
 import { PhoneVerification } from "./PhoneVerification.tsx";
 import { getPosthog } from "./posthog.ts";
+import {
+  computeRenewalShortfall,
+  formatDollars,
+  formatRenewalBreakdown,
+  pluralize,
+  upcomingRenewalBannerWindowMs,
+} from "../../src/billingRenewal.ts";
 import { isPayingOrg, planDetails } from "../../src/planData.ts";
 
 // @ts-ignore: Vite injects import.meta.env at build time
@@ -249,6 +256,14 @@ const BillingSection = ({
   trialAvailable?: boolean;
   refreshTrigger?: number;
 }) => {
+  const { data: resourceData } = useQuery({
+    accounts: {
+      $: { where: { "organization.id": orgId } },
+    },
+    domains: {
+      $: { where: { "organization.id": orgId } },
+    },
+  });
   const [balance, setBalance] = useState<number | null>(null);
   const [isAdmin, setIsAdmin] = useState<boolean>(false);
   const [apiTrialUsed, setApiTrialUsed] = useState<boolean | null>(null);
@@ -363,15 +378,24 @@ const BillingSection = ({
     (propTrialAvailable ?? (apiTrialUsed !== null ? !apiTrialUsed : false));
   const currentBalance = balance ?? 0;
   const isPaid = isAdmin || Boolean(propIsPaid) || currentBalance > 0;
+  const renewalShortfall = isAdmin
+    ? null
+    : computeRenewalShortfall({
+      balance: currentBalance,
+      accounts: resourceData?.accounts ?? [],
+      domains: resourceData?.domains ?? [],
+      now: Date.now(),
+      windowMs: upcomingRenewalBannerWindowMs,
+    });
   const balanceColor = isAdmin
     ? "text-blue-400"
+    : currentBalance <= 0
+    ? (!isPaid ? "text-slate-300" : "text-red-400")
+    : renewalShortfall
+    ? "text-amber-400"
     : currentBalance > 2
     ? "text-green-400"
-    : currentBalance > 0
-    ? "text-yellow-400"
-    : !isPaid
-    ? "text-slate-300"
-    : "text-red-400";
+    : "text-yellow-400";
 
   return (
     <Card title="Billing & Balance">
@@ -470,7 +494,32 @@ const BillingSection = ({
         </div>
       )}
 
-      {!isAdmin && currentBalance <= 0 && !isTrialAvailable && (
+      {!isAdmin && renewalShortfall && (
+        <div class="mt-4 p-3.5 bg-amber-950/40 border border-amber-600/50 rounded-lg text-amber-200 text-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <span class="font-medium text-white">
+              Upcoming renewals exceed balance:
+            </span>{" "}
+            {formatDollars(renewalShortfall.totalDue)} due vs{" "}
+            {formatDollars(renewalShortfall.balance)} balance for{" "}
+            {formatRenewalBreakdown(renewalShortfall)} renewing within 7 days
+            (next in{" "}
+            {pluralize(renewalShortfall.soonestDaysLeft, "day", "days")}). Top
+            up now to prevent pausing.
+          </div>
+          <button
+            type="button"
+            onClick={() => handleTopup("billing_banner")}
+            disabled={isTopupLoading}
+            class="px-4 py-2 bg-blue-600 hover:bg-blue-500 disabled:bg-slate-700 text-white text-xs font-medium rounded-lg transition-colors flex-shrink-0"
+          >
+            {isTopupLoading ? "Opening Stripe..." : "Add $5.00 Balance →"}
+          </button>
+        </div>
+      )}
+
+      {!isAdmin && currentBalance <= 0 && !isTrialAvailable &&
+        !renewalShortfall && (
         <div class="mt-4 p-3.5 bg-amber-950/40 border border-amber-600/50 rounded-lg text-amber-200 text-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             {isPaid
