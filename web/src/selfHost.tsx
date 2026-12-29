@@ -1,5 +1,16 @@
 import { CodeBlock } from "./CodeBlock.tsx";
 import { useAuth } from "./db.ts";
+import { getPosthog } from "./posthog.ts";
+
+const trackSelfHostCtaClick = (location: string, label: string) => {
+  const path = typeof window === "undefined"
+    ? "/self-host"
+    : window.location.pathname;
+  getPosthog().then((posthog) => {
+    if (!posthog) return;
+    posthog.capture("self_host_cta_clicked", { path, location, label });
+  }).catch(() => {});
+};
 
 const mockQuickstart = `git clone https://github.com/uriva/agentmail.git
 cd agentmail
@@ -54,11 +65,31 @@ export const SelfHost = () => {
       <h1 class="display-serif text-4xl sm:text-5xl text-white mb-4">
         Self-host open-source email for AI agents.
       </h1>
-      <p class="text-slate-400 text-lg leading-relaxed mb-8">
+      <p class="text-slate-400 text-lg leading-relaxed mb-6">
         Every piece of AgentMail — the Cloudflare Worker API, Durable Object
         rate/lock guards, remote MCP server, real-time AI spam filter, and
         Preact dashboard — is 100% open source under the MIT license.
       </p>
+
+      <div class="rounded-2xl border border-blue-500/40 bg-blue-500/10 p-5 mb-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <p class="text-white font-semibold text-base">
+            Don't want to manage a server?
+          </p>
+          <p class="text-slate-300 text-sm mt-1">
+            Start a hosted inbox free for 30 days ($1/mo after, no
+            subscription).
+          </p>
+        </div>
+        <a
+          href={ctaHref}
+          onClick={() =>
+            trackSelfHostCtaClick("top_banner", "Start free inbox")}
+          class="px-5 py-2.5 bg-blue-600 hover:bg-blue-500 text-white text-sm font-medium rounded-lg transition-colors flex-shrink-0 text-center shadow-sm"
+        >
+          Start free inbox →
+        </a>
+      </div>
 
       <div class="grid sm:grid-cols-2 gap-4 mb-8">
         {[
@@ -131,6 +162,7 @@ export const SelfHost = () => {
         </div>
         <a
           href={ctaHref}
+          onClick={() => trackSelfHostCtaClick("bottom_banner", "Start free")}
           class="px-5 py-2.5 bg-blue-600 hover:bg-blue-500 text-white text-sm font-medium rounded-lg transition-colors flex-shrink-0 text-center"
         >
           Start free →
