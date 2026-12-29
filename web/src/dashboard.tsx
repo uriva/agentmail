@@ -16,6 +16,7 @@ import {
 } from "./apiKeyPanel.ts";
 import type { ApiKeyPanel } from "./apiKeyPanel.ts";
 import { CustomDomainsSection } from "./CustomDomainsSection.tsx";
+import { ConnectInboxPanel } from "./ConnectInboxPanel.tsx";
 import {
   buildApiKeyCurl,
   buildTestEmailMailto,
@@ -113,7 +114,8 @@ type TopupCtaSource =
   | "frozen_mailbox"
   | "blocked_otp_banner"
   | "blocked_otp_messages"
-  | "custom_domain";
+  | "custom_domain"
+  | "connect_inbox_otp";
 
 const captureDashboardEvent = (
   event: string,
@@ -804,6 +806,9 @@ const AccountsList = ({
   const [apiKeyPanel, setApiKeyPanel] = useState<ApiKeyPanel>(
     closedApiKeyPanel,
   );
+  const [liveKeysByAccount, setLiveKeysByAccount] = useState<
+    Record<string, string>
+  >({});
   const [messagesFor, setMessagesFor] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -1460,6 +1465,20 @@ const AccountsList = ({
                       webhooks
                     </span>
                   </div>
+                  {!account.isFrozen && (
+                    <ConnectInboxPanel
+                      accountId={account.id}
+                      address={account.address}
+                      orgId={orgId}
+                      liveApiKey={liveKeysByAccount[account.id]}
+                      defaultExpanded={newlyCreatedAddress === account.address}
+                      isPaid={isPaid}
+                      isAdmin={isAdmin}
+                      onTopup={isAdmin ? undefined : () =>
+                        handleQuickTopup("connect_inbox_otp", account.id)}
+                      topupLoading={topupLoading}
+                    />
+                  )}
                 </div>
                 {sendingFor === account.id && (
                   <SendMessageForm
@@ -1489,6 +1508,12 @@ const AccountsList = ({
                     autoCreate={apiKeyPanel.autoCreateFor === account.id}
                     onAutoCreateStarted={() =>
                       setApiKeyPanel(panelAfterAutoCreate)}
+                    onLiveKeyChange={(nextKey) =>
+                      setLiveKeysByAccount((prev) => {
+                        if (nextKey) return { ...prev, [account.id]: nextKey };
+                        const { [account.id]: _, ...rest } = prev;
+                        return rest;
+                      })}
                   />
                 )}
                 {messagesFor === account.id && (
@@ -1658,6 +1683,7 @@ const AccountApiKey = ({
   orgId,
   autoCreate,
   onAutoCreateStarted,
+  onLiveKeyChange,
 }: {
   accountId: string;
   accountAddress: string;
@@ -1665,6 +1691,7 @@ const AccountApiKey = ({
   orgId: string;
   autoCreate: boolean;
   onAutoCreateStarted: () => void;
+  onLiveKeyChange?: (key: string | null) => void;
 }) => {
   const { isLoading, data } = useQuery({
     apiKeys: {
@@ -1713,6 +1740,7 @@ const AccountApiKey = ({
       const { data: keyData } = await res.json();
       setCreatedKey(keyData.key);
       setCreatedKeyScope(keyData.scope === "read" ? "read" : "read_write");
+      onLiveKeyChange?.(keyData.key);
     } catch (e: unknown) {
       setCreateError(e instanceof Error ? e.message : "Unknown error");
     } finally {
@@ -1900,7 +1928,10 @@ const AccountApiKey = ({
             </div>
           </div>
           <button
-            onClick={() => setCreatedKey(null)}
+            onClick={() => {
+              setCreatedKey(null);
+              onLiveKeyChange?.(null);
+            }}
             class="block text-xs text-slate-400 hover:text-white"
           >
             Dismiss
@@ -2124,7 +2155,13 @@ const ApiKeySection = ({
   });
 
   const [newKeyName, setNewKeyName] = useState("");
+  const [selectedScope, setSelectedScope] = useState<"read_write" | "read">(
+    "read_write",
+  );
   const [createdKey, setCreatedKey] = useState<string | null>(null);
+  const [createdKeyScope, setCreatedKeyScope] = useState<
+    "read_write" | "read"
+  >("read_write");
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -2138,7 +2175,7 @@ const ApiKeySection = ({
       const res = await fetch(`${API_BASE}/v1/api-keys`, {
         method: "POST",
         headers: apiHeaders(userToken, orgId),
-        body: JSON.stringify({ name }),
+        body: JSON.stringify({ name, scope: selectedScope }),
       });
       if (!res.ok) {
         const err = await res.json();
@@ -2146,6 +2183,7 @@ const ApiKeySection = ({
       }
       const { data: keyData } = await res.json();
       setCreatedKey(keyData.key);
+      setCreatedKeyScope(keyData.scope === "read" ? "read" : "read_write");
       setNewKeyName("");
     } catch (e: unknown) {
       setCreateError(e instanceof Error ? e.message : "Unknown error");
@@ -2169,7 +2207,7 @@ const ApiKeySection = ({
   const handleCopy = async (text: string) => {
     captureDashboardEvent("api_key_copied", {
       org_id: orgId,
-      scope: "read_write",
+      scope: createdKeyScope,
     });
     try {
       await navigator.clipboard.writeText(text);
@@ -2191,10 +2229,21 @@ const ApiKeySection = ({
     <Card title="Org Admin Token">
       {createdKey && (
         <div class="mb-4 p-4 bg-emerald-900/30 border border-emerald-700 rounded-lg">
-          <div class="flex items-center justify-between mb-2">
-            <span class="text-emerald-300 text-sm font-medium">
-              Token created! Copy it now -- it won't be shown again.
-            </span>
+          <div class="flex items-center justify-between mb-2 gap-2 flex-wrap">
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="text-emerald-300 text-sm font-medium">
+                Token created! Copy it now -- it won't be shown again.
+              </span>
+              <span
+                class={`px-1.5 py-0.5 text-[11px] font-medium rounded border ${
+                  createdKeyScope === "read"
+                    ? "bg-amber-900/50 text-amber-300 border-amber-700/60"
+                    : "bg-slate-800 text-slate-300 border-slate-600"
+                }`}
+              >
+                {createdKeyScope === "read" ? "Read-only" : "Full access"}
+              </span>
+            </div>
             <button
               onClick={() => setCreatedKey(null)}
               class="text-slate-400 hover:text-white text-sm"
@@ -2216,15 +2265,29 @@ const ApiKeySection = ({
         </div>
       )}
 
-      <div class="flex gap-2 mb-4">
+      <div class="flex gap-2 mb-4 flex-wrap sm:flex-nowrap">
         <input
           type="text"
           value={newKeyName}
           onInput={(e: Event) =>
             setNewKeyName((e.target as HTMLInputElement).value)}
           placeholder="Token name (optional)"
-          class="flex-1 bg-slate-900 border border-slate-700 text-white text-sm rounded-lg px-3 py-2 placeholder-slate-500 focus:border-blue-500 focus:outline-none"
+          class="flex-1 min-w-0 bg-slate-900 border border-slate-700 text-white text-sm rounded-lg px-3 py-2 placeholder-slate-500 focus:border-blue-500 focus:outline-none"
         />
+        <select
+          value={selectedScope}
+          onChange={(e: Event) =>
+            setSelectedScope(
+              (e.target as HTMLSelectElement).value === "read"
+                ? "read"
+                : "read_write",
+            )}
+          aria-label="Org API key scope"
+          class="bg-slate-900 border border-slate-700 text-slate-200 text-sm rounded-lg px-3 py-2 focus:border-blue-500 focus:outline-none"
+        >
+          <option value="read_write">Full access</option>
+          <option value="read">Read-only (list &amp; read messages)</option>
+        </select>
         <button
           onClick={handleCreate}
           disabled={creating}
@@ -2250,37 +2313,52 @@ const ApiKeySection = ({
                 id: string;
                 prefix: string;
                 name: string;
+                scope?: string;
                 createdAt: number;
                 lastUsedAt?: number;
-              }) => (
-                <div
-                  key={k.id}
-                  class="flex items-center justify-between p-3 bg-slate-900 rounded-lg border border-slate-700"
-                >
-                  <div class="flex items-center gap-2">
-                    <span class="text-white text-sm font-medium">{k.name}</span>
-                    <span class="text-slate-500 text-xs font-mono">
-                      {k.prefix}...
-                    </span>
+              }) => {
+                const isReadOnly = k.scope === "read";
+                return (
+                  <div
+                    key={k.id}
+                    class="flex items-center justify-between p-3 bg-slate-900 rounded-lg border border-slate-700 gap-2 flex-wrap"
+                  >
+                    <div class="flex items-center gap-2 flex-wrap">
+                      <span class="text-white text-sm font-medium">
+                        {k.name}
+                      </span>
+                      <span class="text-slate-500 text-xs font-mono">
+                        {k.prefix}...
+                      </span>
+                      <span
+                        class={`px-1.5 py-0.5 text-[11px] font-medium rounded border ${
+                          isReadOnly
+                            ? "bg-amber-900/40 text-amber-300 border-amber-700/60"
+                            : "bg-slate-800 text-slate-300 border-slate-700"
+                        }`}
+                      >
+                        {isReadOnly ? "Read-only" : "Full access"}
+                      </span>
+                    </div>
+                    <div class="flex items-center gap-3">
+                      <span class="text-xs text-slate-500">
+                        {k.lastUsedAt
+                          ? `Last used ${
+                            new Date(k.lastUsedAt).toLocaleDateString()
+                          }`
+                          : "Never used"}
+                      </span>
+                      <button
+                        onClick={() => handleDelete(k.id)}
+                        disabled={deletingId === k.id}
+                        class="text-xs text-red-400 hover:text-red-300 disabled:text-slate-600 transition-colors"
+                      >
+                        {deletingId === k.id ? "Deleting..." : "Delete"}
+                      </button>
+                    </div>
                   </div>
-                  <div class="flex items-center gap-3">
-                    <span class="text-xs text-slate-500">
-                      {k.lastUsedAt
-                        ? `Last used ${
-                          new Date(k.lastUsedAt).toLocaleDateString()
-                        }`
-                        : "Never used"}
-                    </span>
-                    <button
-                      onClick={() => handleDelete(k.id)}
-                      disabled={deletingId === k.id}
-                      class="text-xs text-red-400 hover:text-red-300 disabled:text-slate-600 transition-colors"
-                    >
-                      {deletingId === k.id ? "Deleting..." : "Delete"}
-                    </button>
-                  </div>
-                </div>
-              ),
+                );
+              },
             )}
           </div>
         )}
