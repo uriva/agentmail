@@ -5,6 +5,7 @@
 - Website: https://theagentmail.net
 - Hermes Plugin Marketplace: https://hermes-agent.nousresearch.com/marketplace/theagentmail (`hermes plugins install theagentmail`)
 - API Base URL: https://api.theagentmail.net
+- OpenAPI 3.1 Spec: https://theagentmail.net/openapi.json
 - Docs: https://theagentmail.net/docs
 - Pricing: https://theagentmail.net/pricing
 - Source Code (MIT): https://github.com/uriva/agentmail
@@ -16,6 +17,8 @@
 - Hermes Agent & OpenClaw Guide: https://theagentmail.net/guides/hermes-openclaw
 - Python & LangGraph Guide: https://theagentmail.net/guides/python
 - E2E & QA Email Testing Guide: https://theagentmail.net/guides/e2e-email-testing
+- Playwright Email, OTP & Magic Link Testing Guide: https://theagentmail.net/guides/playwright-email-testing
+- Gmail Alternative for AI Agents Guide: https://theagentmail.net/guides/gmail-alternative-for-ai-agents
 - Custom Domains Guide ($1/mo, zero footer): https://theagentmail.net/guides/custom-domains
 - Self-Hosting & Local Mock Guide: https://theagentmail.net/self-host
 - Engineering — Running a Shared Email Domain for AI Agents: https://theagentmail.net/blog/shared-email-domain-for-ai-agents
@@ -24,6 +27,7 @@
 - Comparison (vs Resend, Nylas & 1,000-inbox pricing): https://theagentmail.net/compare/agentmail-vs-resend
 - Comparison (vs Mailosaur for E2E/QA testing): https://theagentmail.net/compare/agentmail-vs-mailosaur
 - Comparison (vs MailSlurp for E2E/QA testing): https://theagentmail.net/compare/agentmail-vs-mailslurp
+- Comparison (vs Testmail.app for E2E/QA testing): https://theagentmail.net/compare/agentmail-vs-testmail
 
 ## Pricing & Quotas
 

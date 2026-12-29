@@ -123,11 +123,23 @@ const alternatives = [
     href: "/compare/agentmail-vs-mailslurp",
     cta: "Read AgentMail vs MailSlurp →",
   },
+  {
+    name: "Testmail.app",
+    bestFor: "Receive-only QA tests using unlimited catch-all tags and GraphQL livequery.",
+    tradeoff: "$9–$39+/mo subscriptions, receive-only, no native MCP; AgentMail adds two-way send + receive, custom domains, REST/webhooks/MCP, and $1/mo prepaid pricing.",
+    href: "/compare/agentmail-vs-testmail",
+    cta: "Read AgentMail vs Testmail.app →",
+  },
 ] as const;
 
 const guideLinks = [
   { href: "/guides/custom-domains", label: "Custom domains ($1/mo)" },
   { href: "/guides/e2e-email-testing", label: "E2E & QA email testing" },
+  { href: "/guides/playwright-email-testing", label: "Playwright email testing" },
+  {
+    href: "/guides/gmail-alternative-for-ai-agents",
+    label: "Gmail alternative for AI agents",
+  },
   { href: "/guides/mcp", label: "Remote MCP server" },
   { href: "/guides/hermes-openclaw", label: "Hermes & OpenClaw" },
   { href: "/guides/python", label: "Python & LangGraph" },

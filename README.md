@@ -15,6 +15,8 @@ Cloudflare Workers.
 - **Remote MCP Server**: `https://api.theagentmail.net/mcp` (Streamable HTTP,
   zero local setup)
 - **API Docs**: [https://theagentmail.net/docs](https://theagentmail.net/docs)
+- **OpenAPI 3.1 Spec**:
+  [https://theagentmail.net/openapi.json](https://theagentmail.net/openapi.json)
 - **LLM / Agent Docs**:
   [https://theagentmail.net/llms.txt](https://theagentmail.net/llms.txt)
 - **Pricing**:
@@ -24,13 +26,30 @@ Cloudflare Workers.
 
 ## Why AgentMail?
 
-| Feature | AgentMail (`theagentmail.net`) | `agentmail.to` | DIY (Gmail / own domain) |
-| --- | --- | --- | --- |
-| License | **100% Open Source (MIT)** | Closed source | Varies |
-| Self-hostable | **Yes (Cloudflare Workers)** | No | Manual DNS + SMTP/IMAP |
-| Pricing | **$1/mo per mailbox** ($5 prepaid, never expires) | $200/mo Startup (150 inboxes) + $2/extra | Domain + email host + warmup |
-| Outbound spam guard | **Real-time AI spam & phishing filter** | Account-level | None |
-| Agent integration | REST API, webhooks, `/llms.txt`, OpenCode skill | SDK + REST API | IMAP/SMTP boilerplate |
+| Feature | AgentMail (`theagentmail.net`) | `agentmail.to` | MailSlurp / Mailosaur / Testmail | DIY (Gmail / own domain) |
+| --- | --- | --- | --- | --- |
+| License | **100% Open Source (MIT)** | Closed source | Closed source | Varies |
+| Self-hostable | **Yes (Cloudflare Workers)** | No | No | Manual DNS + SMTP/IMAP |
+| Pricing | **$1/mo per mailbox** ($5 prepaid, never expires) | $200/mo Startup (150 inboxes) + $2/extra | $9–$199/mo recurring QA plans | Domain + email host + warmup |
+| Outbound spam guard | **Real-time AI spam & phishing filter** | Account-level | Receive-only (Testmail) / QA sandboxes | None |
+| Agent integration | REST API, webhooks, Remote MCP, `/llms.txt`, OpenAPI 3.1 | SDK + REST API | REST / GraphQL / QA SDKs | IMAP/SMTP boilerplate |
+
+## E2E & QA Email Testing (Playwright, pytest, CI)
+
+Use real `@theagentmail.net` or `$1/mo` custom-domain inboxes to test signup
+OTPs, magic links, and password resets in Playwright, Cypress, or pytest with
+native `fetch`/`requests` and server-side read-only CI keys (`scope: "read"`,
+which returns `403` on writes). Inbound verification/OTP emails unlock
+immediately with the `$5` prepaid deposit (5 mailbox-months, never expires).
+
+- [Playwright Email & OTP Testing Guide](https://theagentmail.net/guides/playwright-email-testing)
+  (reusable fixture + GitHub Actions)
+- [E2E & QA Email Testing Guide](https://theagentmail.net/guides/e2e-email-testing)
+- [Gmail Alternative for AI Agents](https://theagentmail.net/guides/gmail-alternative-for-ai-agents)
+- Comparisons:
+  [vs Mailosaur](https://theagentmail.net/compare/agentmail-vs-mailosaur) ·
+  [vs MailSlurp](https://theagentmail.net/compare/agentmail-vs-mailslurp) ·
+  [vs Testmail.app](https://theagentmail.net/compare/agentmail-vs-testmail)
 
 ## Connect via Hermes Plugin, Remote MCP, or AgentSkill
 

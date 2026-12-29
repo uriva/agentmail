@@ -62,6 +62,11 @@ const routeMeta: Record<string, RouteMeta> = {
     description:
       "Compare AgentMail ($1/mo prepaid, MIT open source, Remote MCP, local mock) vs MailSlurp for Playwright, pytest, and CI OTP email testing.",
   },
+  "/compare/agentmail-vs-testmail": {
+    title: "AgentMail vs Testmail.app — $1/mo Two-Way Email API & MCP",
+    description:
+      "Compare AgentMail ($1/mo prepaid, send + receive, REST, webhooks, Remote MCP, MIT) vs Testmail.app ($9–$39/mo receive-only GraphQL QA inboxes).",
+  },
   "/compare/agentmail-vs-agentmail-to": {
     title: "theagentmail.net vs agentmail.to — Open-Source Agent Email",
     description:
@@ -91,6 +96,16 @@ const routeMeta: Record<string, RouteMeta> = {
     title: "E2E & QA Email Testing API (OTPs, Magic Links) — AgentMail",
     description:
       "Test signup, OTP, magic link, and password reset emails in Playwright, pytest, or AI agents for $1/mo. MIT open source with read-only API/MCP keys.",
+  },
+  "/guides/playwright-email-testing": {
+    title: "Playwright Email, OTP & Magic Link Testing ($1/mo) — AgentMail",
+    description:
+      "Test signup OTPs, magic links, and password resets in Playwright for $1/mo prepaid. Copy-paste TypeScript fixture, GitHub Actions CI, and Mailosaur comparison.",
+  },
+  "/guides/gmail-alternative-for-ai-agents": {
+    title: "Gmail Alternative for AI Agents (No OAuth or Bans) — AgentMail",
+    description:
+      "Avoid Gmail OAuth walls, 2FA locks, and suspended AI agent accounts. Dedicated @theagentmail.net or custom-domain inboxes via REST, webhooks, and MCP ($1/mo).",
   },
   "/self-host": {
     title: "Self-Host Open-Source Email for AI Agents — AgentMail (MIT)",
