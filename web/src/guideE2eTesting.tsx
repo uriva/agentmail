@@ -256,8 +256,16 @@ export const GuideE2eTesting = () => {
             href="/compare/agentmail-vs-mailosaur"
             class="text-blue-400 hover:text-blue-300"
           >
-            AgentMail vs Mailosaur &amp; MailSlurp comparison →
-          </a>
+            AgentMail vs Mailosaur →
+          </a>{" "}
+          and{" "}
+          <a
+            href="/compare/agentmail-vs-mailslurp"
+            class="text-blue-400 hover:text-blue-300"
+          >
+            AgentMail vs MailSlurp →
+          </a>{" "}
+          comparisons.
         </p>
         <div class="overflow-x-auto rounded-2xl border border-slate-700 bg-slate-900/60">
           <table class="w-full text-left border-collapse text-sm">
@@ -306,7 +314,13 @@ export const GuideE2eTesting = () => {
           href="/compare/agentmail-vs-mailosaur"
           class="px-5 py-2.5 border border-slate-600 hover:border-slate-400 text-slate-200 font-medium rounded-lg transition-colors"
         >
-          Compare vs Mailosaur &amp; MailSlurp
+          AgentMail vs Mailosaur
+        </a>
+        <a
+          href="/compare/agentmail-vs-mailslurp"
+          class="px-5 py-2.5 border border-slate-600 hover:border-slate-400 text-slate-200 font-medium rounded-lg transition-colors"
+        >
+          AgentMail vs MailSlurp
         </a>
         <a
           href="/docs"

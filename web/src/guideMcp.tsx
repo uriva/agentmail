@@ -1,5 +1,17 @@
 import { CodeBlock } from "./CodeBlock.tsx";
 import { useAuth } from "./db.ts";
+import { getPosthog } from "./posthog.ts";
+
+const trackMcpCtaClick = (label: string, location: string) => {
+  getPosthog().then((posthog) => {
+    if (!posthog) return;
+    posthog.capture("guide_cta_clicked", {
+      path: "/guides/mcp",
+      label,
+      location,
+    });
+  }).catch(() => {});
+};
 
 const claudeCmd = `claude mcp add --transport http agentmail https://api.theagentmail.net/mcp \\
   --header "Authorization: Bearer am_..."`;
@@ -29,25 +41,97 @@ const toolsList = [
   ["add_domain / verify_domain / delete_domain", "Org Read & Send", "Register a custom domain ($1/mo per domain from balance), trigger DNS verification, or remove an unused domain (paid orgs)."],
 ] as const;
 
+const mcpFaqs = [
+  {
+    q: "How do I connect Claude Code, Cursor, or OpenClaw to AgentMail's remote MCP server?",
+    a: 'Point any Streamable HTTP MCP client at https://api.theagentmail.net/mcp with an Authorization: Bearer am_... header. In Claude Code, run claude mcp add --transport http agentmail https://api.theagentmail.net/mcp --header "Authorization: Bearer am_...". No local bridge or npm package is needed.',
+  },
+  {
+    q: "Can I give an MCP agent read-only email access so it cannot send mail?",
+    a: 'Yes. Create an account-scoped API key with Read-only scope ("scope": "read") in the dashboard or via API. AgentMail enforces read-only server-side on MCP: send_email is omitted from tools/list and write calls return 403 FORBIDDEN.',
+  },
+  {
+    q: "Which MCP tools are exposed to account keys vs org keys?",
+    a: "Account-scoped keys expose single-mailbox tools (get_mailbox, list_messages, get_message, send_email on read-write keys, get_attachment_url, list_webhooks) and cannot create forwarding webhooks or view other mailboxes. Org-scoped keys add list_mailboxes, create_mailbox, get_balance, create_webhook, delete_webhook, and custom domain tools.",
+  },
+  {
+    q: "How much does AgentMail's remote MCP server cost?",
+    a: "Remote MCP is included with every inbox. Your first @theagentmail.net mailbox is free for 30 days (no card required), then $1/month per active inbox and $1/month per custom domain from a $5 prepaid balance that never expires. You can also self-host the MIT-licensed server.",
+  },
+] as const;
+
+const mcpFaqSchema = {
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  mainEntity: mcpFaqs.map((f) => ({
+    "@type": "Question",
+    name: f.q,
+    acceptedAnswer: { "@type": "Answer", text: f.a },
+  })),
+};
+
+const relatedLinks = [
+  {
+    href: "/guides/hermes-openclaw",
+    title: "Hermes Agent & OpenClaw Guide →",
+    desc: "Official Hermes plugin, MCP config, and AgentSkill setup.",
+  },
+  {
+    href: "/guides/e2e-email-testing",
+    title: "E2E & QA Email Testing Guide →",
+    desc: "Let Playwright, pytest, or coding agents verify OTPs and reset links.",
+  },
+  {
+    href: "/compare/agentmail-vs-agentmail-to",
+    title: "theagentmail.net vs agentmail.to →",
+    desc: "Open-source MIT flat $1/mo pricing vs $20–$200/mo tiers.",
+  },
+  {
+    href: "/pricing",
+    title: "AgentMail Pricing →",
+    desc: "Free 30-day inbox (no card), then $1/mo flat prepaid.",
+  },
+] as const;
+
 export const GuideMcp = () => {
   const { user } = useAuth();
   const ctaHref = user ? "/app" : "/login";
 
   return (
     <div class="max-w-3xl mx-auto py-6">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(mcpFaqSchema) }}
+      />
+
       <p class="font-mono text-xs uppercase tracking-[0.2em] text-blue-400 mb-3">
         MCP Integration Guide
       </p>
       <h1 class="display-serif text-4xl sm:text-5xl text-white mb-4">
         Remote MCP server for AI agent email.
       </h1>
-      <p class="text-slate-400 text-lg leading-relaxed mb-8">
+      <p class="text-slate-400 text-lg leading-relaxed mb-6">
         Give Claude Code, Claude Desktop, Cursor, Windsurf, OpenCode, or
         OpenClaw a dedicated{" "}
         <span class="font-mono text-slate-200">@theagentmail.net</span>{" "}
         mailbox over Streamable HTTP MCP. No local bridge, no npm install, no
         DNS setup.
       </p>
+      <div class="flex flex-wrap items-center gap-3 mb-8">
+        <a
+          href={ctaHref}
+          onClick={() => trackMcpCtaClick("Get a free 30-day inbox →", "hero")}
+          class="px-5 py-2.5 bg-blue-600 hover:bg-blue-500 text-white font-medium rounded-lg transition-colors"
+        >
+          Get a free 30-day inbox →
+        </a>
+        <a
+          href="/docs#mcp"
+          class="px-5 py-2.5 border border-slate-600 hover:border-slate-400 text-slate-200 font-medium rounded-lg transition-colors"
+        >
+          MCP API reference
+        </a>
+      </div>
 
       <div class="rounded-2xl border border-slate-700 bg-slate-900/70 p-6 mb-8 space-y-4">
         <h2 class="text-lg font-semibold text-white">
@@ -111,6 +195,36 @@ export const GuideMcp = () => {
           (or pass <code class="text-white">{`"scope": "read"`}</code>) to also
           remove <code class="text-white">send_email</code> server-side.
         </p>
+      </div>
+
+      <div class="mb-10">
+        <h2 class="text-xl font-semibold text-white mb-4">Common questions</h2>
+        <div class="divide-y divide-slate-800 border-y border-slate-800">
+          {mcpFaqs.map((f) => (
+            <div key={f.q} class="py-4">
+              <h3 class="text-slate-100 font-medium mb-1.5">{f.q}</h3>
+              <p class="text-slate-400 text-sm leading-relaxed">{f.a}</p>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div class="mb-10">
+        <h2 class="text-xl font-semibold text-white mb-4">
+          Related Guides &amp; Comparisons
+        </h2>
+        <div class="grid sm:grid-cols-2 gap-3">
+          {relatedLinks.map((item) => (
+            <a
+              key={item.href}
+              href={item.href}
+              class="rounded-xl border border-slate-700 bg-slate-900/50 hover:border-slate-500 p-4 transition-colors block"
+            >
+              <p class="text-blue-400 text-sm font-medium mb-1">{item.title}</p>
+              <p class="text-slate-400 text-xs leading-relaxed">{item.desc}</p>
+            </a>
+          ))}
+        </div>
       </div>
 
       <div class="flex flex-wrap gap-3">

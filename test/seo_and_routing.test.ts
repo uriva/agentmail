@@ -279,6 +279,8 @@ Deno.test("SEO & routing: sitemap, llms.txt, internal links, and prerendered com
     "/compare",
     "/compare/agentmail-vs-mailslurp",
     "/compare/agentmail-vs-agentmail-to",
+    "/guides/mcp",
+    "/guides/e2e-email-testing",
   ];
   const allExist = (
     await Promise.all(
@@ -342,18 +344,61 @@ Deno.test("SEO & routing: sitemap, llms.txt, internal links, and prerendered com
       }),
     );
 
-    const [pricingHtml, compareHtml] = await Promise.all([
-      readText("web/dist/pricing/index.html"),
-      readText("web/dist/compare/index.html"),
-    ]);
-    assert(pricingHtml.includes("$1/month per inbox"));
+    const [pricingHtml, compareHtml, docsHtml, mcpHtml, e2eHtml] =
+      await Promise.all([
+        readText("web/dist/pricing/index.html"),
+        readText("web/dist/compare/index.html"),
+        readText("web/dist/docs/index.html"),
+        readText("web/dist/guides/mcp/index.html"),
+        readText("web/dist/guides/e2e-email-testing/index.html"),
+      ]);
+    const pricingTitle = pricingHtml.match(/<title>([^<]+)<\/title>/)?.[1] ??
+      "";
+    assert(pricingTitle.includes("Free 30-Day Inbox"));
+    assert(!pricingTitle.includes("Prepaid"));
+    assert(pricingHtml.includes("$20–$200/mo subscriptions"));
+    assert(pricingHtml.includes("never expires"));
+    assert(pricingHtml.includes("$1/month per active inbox"));
     assert(pricingHtml.includes("$5 prepaid minimum"));
-    assert(pricingHtml.includes("1,000 = $1,000/mo"));
+    assert(pricingHtml.includes("1,000 inboxes = $1,000/mo"));
     assert(pricingHtml.includes("10,000 inboxes"));
+
     assert(compareHtml.includes("AgentMail Alternatives"));
     assert(compareHtml.includes("theagentmail.net"));
     assert(compareHtml.includes("Mailosaur"));
     assert(compareHtml.includes("MailSlurp"));
     assert(compareHtml.includes("Resend"));
+    assert(compareHtml.includes("Create a free inbox →"));
+    assert(
+      compareHtml.indexOf("Create a free inbox →") <
+        compareHtml.indexOf("<table"),
+      "/compare top CTA should appear above the comparison table",
+    );
+
+    const docsDesc =
+      docsHtml.match(/<meta\s+name="description"\s+content="([^"]+)"/)?.[1] ??
+        docsHtml.match(/<meta\s+content="([^"]+)"\s+name="description"/)?.[1] ??
+        "";
+    assert(
+      docsDesc.length >= 140 && docsDesc.length <= 160,
+      `/docs meta description should be 140-160 chars, got ${docsDesc.length}`,
+    );
+    assert(docsDesc.includes("REST API"));
+    assert(docsDesc.includes("Remote MCP"));
+    assert(docsDesc.includes("HMAC webhooks"));
+    assert(docsDesc.includes("read-only"));
+    assert(docsDesc.includes("free 30-day inbox"));
+    assert(docsHtml.includes("Get a free 30-day inbox →"));
+    assert(docsHtml.includes('href="/compare"'));
+    assert(docsHtml.includes('href="/compare/agentmail-vs-mailslurp"'));
+
+    assert(mcpHtml.includes("Get a free 30-day inbox →"));
+    assert(mcpHtml.includes('href="/guides/hermes-openclaw"'));
+    assert(mcpHtml.includes('href="/guides/e2e-email-testing"'));
+    assert(mcpHtml.includes('href="/compare/agentmail-vs-agentmail-to"'));
+    assert(mcpHtml.includes('href="/pricing"'));
+
+    assert(e2eHtml.includes('href="/compare/agentmail-vs-mailosaur"'));
+    assert(e2eHtml.includes('href="/compare/agentmail-vs-mailslurp"'));
   }
 });

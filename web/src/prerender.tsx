@@ -34,12 +34,12 @@ const routeMeta: Record<string, RouteMeta> = {
   "/docs": {
     title: "AgentMail API & Remote MCP Docs — theagentmail.net",
     description:
-      "Quickstart & reference for AgentMail's REST API, Streamable HTTP remote MCP server, HMAC webhooks, read-only keys, and custom domains ($1/mo, MIT).",
+      "AgentMail REST API, hosted Remote MCP, HMAC webhooks, and read-only keys quickstart. Start with a free 30-day inbox (no card), then $1/mo flat (MIT).",
   },
   "/pricing": {
-    title: "AgentMail Pricing: $1/mo per Inbox, Free 30-Day Trial ($5 Prepaid)",
+    title: "AgentMail Pricing: Free 30-Day Inbox (No Card) & $1/mo Flat",
     description:
-      "Free 30-day trial, then $1/month per inbox & $1/month custom domains ($5 prepaid minimum, no subscription): 100 inboxes = $100/mo, 1,000 = $1,000/mo.",
+      "Free 30-day inbox (no card), then $1/mo per inbox & custom domain. Skip $20–$200/mo subscriptions—prepaid balance never expires. 100% MIT open source.",
   },
   "/compare": {
     title:

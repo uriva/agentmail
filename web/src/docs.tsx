@@ -1,5 +1,14 @@
 import { CodeBlock } from "./CodeBlock.tsx";
+import { useAuth } from "./db.ts";
+import { getPosthog } from "./posthog.ts";
 import { planDetails } from "../../src/planData.ts";
+
+const trackDocsCtaClick = (label: string, location: string) => {
+  getPosthog().then((posthog) => {
+    if (!posthog) return;
+    posthog.capture("docs_cta_clicked", { path: "/docs", label, location });
+  }).catch(() => {});
+};
 
 const Section = ({
   id,
@@ -61,15 +70,40 @@ const TocLink = ({ href, children }: { href: string; children: string }) => (
   </a>
 );
 
-const Docs = () => (
-  <div class="max-w-3xl mx-auto">
-    <h1 class="text-4xl font-bold text-white mb-2">API Documentation</h1>
-    <p class="text-slate-400 mb-8">
-      Base URL:{" "}
-      <code class="text-white bg-slate-800 px-2 py-0.5 rounded">
-        https://api.theagentmail.net
-      </code>
-    </p>
+const Docs = () => {
+  const { user } = useAuth();
+  const ctaHref = user ? "/app" : "/login";
+
+  return (
+    <div class="max-w-3xl mx-auto">
+      <h1 class="text-4xl font-bold text-white mb-2">API Documentation</h1>
+      <p class="text-slate-400 mb-6">
+        Base URL:{" "}
+        <code class="text-white bg-slate-800 px-2 py-0.5 rounded">
+          https://api.theagentmail.net
+        </code>
+      </p>
+
+      <div class="mb-8 p-5 rounded-xl border border-blue-500/30 bg-blue-500/[0.06] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <p class="text-white font-medium text-sm">
+            Ready to test the REST API or Remote MCP?
+          </p>
+          <p class="text-slate-400 text-xs mt-1">
+            Start with a free {planDetails.limits.trialDays}-day{" "}
+            <span class="font-mono text-slate-200">@theagentmail.net</span>{" "}
+            inbox (no card required), then {planDetails.rental.priceDisplay}/mo
+            flat.
+          </p>
+        </div>
+        <a
+          href={ctaHref}
+          onClick={() => trackDocsCtaClick("Get a free 30-day inbox →", "hero")}
+          class="shrink-0 text-center px-4 py-2.5 bg-blue-600 hover:bg-blue-500 text-white text-sm font-medium rounded-lg transition-colors"
+        >
+          Get a free 30-day inbox →
+        </a>
+      </div>
 
     {/* Table of contents */}
     <nav class="mb-12 p-6 bg-slate-800/50 border border-slate-700 rounded-xl">
@@ -162,6 +196,21 @@ const Docs = () => (
             and receiving email on its own.
           </p>
         </div>
+
+        <p class="text-xs text-slate-500 pt-1">
+          Evaluating alternatives or QA email testing suites? Compare{" "}
+          <a href="/compare" class="text-blue-400 hover:text-blue-300">
+            AgentMail vs alternatives
+          </a>{" "}
+          and{" "}
+          <a
+            href="/compare/agentmail-vs-mailslurp"
+            class="text-blue-400 hover:text-blue-300"
+          >
+            AgentMail vs MailSlurp
+          </a>
+          .
+        </p>
       </div>
     </Section>
 
@@ -1224,6 +1273,7 @@ messages = requests.get(
       </div>
     </Section>
   </div>
-);
+  );
+};
 
 export { Docs };
