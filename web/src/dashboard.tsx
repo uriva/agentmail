@@ -26,6 +26,7 @@ import {
 } from "./onboardingUx.ts";
 import { PhoneVerification } from "./PhoneVerification.tsx";
 import { getPosthog } from "./posthog.ts";
+import { isPayingOrg, planDetails } from "../../src/planData.ts";
 
 // @ts-ignore: Vite injects import.meta.env at build time
 const API_BASE: string = import.meta.env?.VITE_API_BASE_URL ?? "";
@@ -236,11 +237,13 @@ const StatNumber = ({
 const BillingSection = ({
   orgId,
   userToken,
+  isPaid: propIsPaid,
   trialAvailable: propTrialAvailable,
   refreshTrigger,
 }: {
   orgId: string;
   userToken: string;
+  isPaid?: boolean;
   trialAvailable?: boolean;
   refreshTrigger?: number;
 }) => {
@@ -357,13 +360,14 @@ const BillingSection = ({
   const isTrialAvailable = !isAdmin &&
     (propTrialAvailable ?? (apiTrialUsed !== null ? !apiTrialUsed : false));
   const currentBalance = balance ?? 0;
+  const isPaid = isAdmin || Boolean(propIsPaid) || currentBalance > 0;
   const balanceColor = isAdmin
     ? "text-blue-400"
     : currentBalance > 2
     ? "text-green-400"
     : currentBalance > 0
     ? "text-yellow-400"
-    : isTrialAvailable
+    : !isPaid
     ? "text-slate-300"
     : "text-red-400";
 
@@ -383,17 +387,17 @@ const BillingSection = ({
           <StatNumber
             value={isAdmin
               ? "Unlimited"
-              : isTrialAvailable
-              ? "20/day (100/mo)"
-              : "200/day (1k/mo)"}
+              : isPaid
+              ? "200/day (1k/mo)"
+              : "20/day (100/mo)"}
             label="Sends Allowed"
           />
           <StatNumber
             value={isAdmin
               ? "Unlimited"
-              : isTrialAvailable
-              ? "50/day (200/mo)"
-              : "200/day (1k/mo)"}
+              : isPaid
+              ? "200/day (1k/mo)"
+              : "50/day (200/mo)"}
             label="Receives Allowed"
           />
         </div>
@@ -467,20 +471,39 @@ const BillingSection = ({
       {!isAdmin && currentBalance <= 0 && !isTrialAvailable && (
         <div class="mt-4 p-3.5 bg-amber-950/40 border border-amber-600/50 rounded-lg text-amber-200 text-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <span class="font-medium text-white">
-              Unlock full inbox &amp; OTP emails:
-            </span>{" "}
-            Your balance is $0.00. Add a one-time $5.00 prepaid top-up (card or
-            USDC, 5 mailbox-months, never expires, no subscription) to unlock
-            signup/OTP verification emails, 1,000 sends/mo, and prevent mailbox
-            pausing.
+            {isPaid
+              ? (
+                <>
+                  <span class="font-medium text-white">
+                    Balance is $0.00:
+                  </span>{" "}
+                  Add a one-time $5.00 prepaid top-up (card or USDC, 5
+                  mailbox-months, never expires, no subscription) to keep
+                  mailboxes and custom domains renewing without interruption.
+                </>
+              )
+              : (
+                <>
+                  <span class="font-medium text-white">
+                    Unlock full inbox &amp; OTP emails:
+                  </span>{" "}
+                  Your balance is $0.00. Add a one-time $5.00 prepaid top-up
+                  (card or USDC, 5 mailbox-months, never expires, no
+                  subscription) to unlock signup/OTP verification emails, 1,000
+                  sends/mo, and prevent mailbox pausing.
+                </>
+              )}
           </div>
           <button
             onClick={() => handleTopup("billing_banner")}
             disabled={isTopupLoading}
             class="px-4 py-2 bg-blue-600 hover:bg-blue-500 disabled:bg-slate-700 text-white text-xs font-medium rounded-lg transition-colors flex-shrink-0"
           >
-            {isTopupLoading ? "Opening Stripe..." : "Unlock for $5.00 →"}
+            {isTopupLoading
+              ? "Opening Stripe..."
+              : isPaid
+              ? "Add $5.00 Balance →"
+              : "Unlock for $5.00 →"}
           </button>
         </div>
       )}
@@ -500,7 +523,19 @@ const BillingSection = ({
         </div>
       )}
 
-      {!isAdmin && !isTrialAvailable && (
+      {!isAdmin && !isTrialAvailable && !isPaid && (
+        <div class="mt-4 p-3 bg-slate-800/40 border border-slate-700/60 rounded-lg text-slate-300 text-xs flex items-center gap-2">
+          <span>ℹ️</span>
+          <span>
+            Free trial accounts include 20 sends/day (100/mo) and 50
+            receives/day (200/mo). Daily limits reset at 00:00 UTC. Add a $5.00
+            prepaid balance to upgrade to 1,000 sends & 1,000 receives/mo
+            (200/day).
+          </span>
+        </div>
+      )}
+
+      {!isAdmin && isPaid && (
         <div class="mt-4 p-3 bg-slate-800/40 border border-slate-700/60 rounded-lg text-slate-300 text-xs flex items-center gap-2">
           <span>ℹ️</span>
           <span>
@@ -1053,10 +1088,11 @@ const AccountsList = ({
 
   const now = Date.now();
 
-  const maxSendsToday = trialAvailable ? 20 : 200;
-  const maxReceivesToday = trialAvailable ? 50 : 200;
-  const maxSendsMonth = trialAvailable ? 100 : 1000;
-  const maxReceivesMonth = trialAvailable ? 200 : 1000;
+  const limits = isPaid ? planDetails.limits.paid : planDetails.limits.trial;
+  const maxSendsToday = limits.sendsPerDay;
+  const maxReceivesToday = limits.receivesPerDay;
+  const maxSendsMonth = limits.sendsPerMonth;
+  const maxReceivesMonth = limits.receivesPerMonth;
 
   const anyAccountOverQuota = !isAdmin &&
     accounts.some((acc) => {
@@ -2552,6 +2588,12 @@ const Dashboard = () => {
   const [requestedDomain, setRequestedDomain] = useState<
     { name: string; nonce: number } | undefined
   >(undefined);
+  const [customDomainTopupLoading, setCustomDomainTopupLoading] = useState(
+    false,
+  );
+  const [customDomainTopupError, setCustomDomainTopupError] = useState<
+    string | null
+  >(null);
 
   const userToken = user?.refresh_token ?? "";
   const [phoneVerified, setPhoneVerified] = useState<boolean | null>(null);
@@ -2651,6 +2693,10 @@ const Dashboard = () => {
       ? selectedOrgId
       : orgs[0]?.id ?? null;
 
+  useEffect(() => {
+    setCustomDomainTopupError(null);
+  }, [activeOrgId]);
+
   const createOrg = async (name: string) => {
     if (!user?.refresh_token) return;
     setCreatingOrg(true);
@@ -2740,16 +2786,8 @@ const Dashboard = () => {
   }
 
   const hasPaidOrg = hasPaidOrgStatus ||
-    orgs.some(
-      (o: {
-        admin?: boolean;
-        balance?: number;
-        processedCheckoutSessions?: unknown;
-      }) =>
-        Boolean(o.admin) ||
-        (o.balance ?? 0) > 0 ||
-        (Array.isArray(o.processedCheckoutSessions) &&
-          o.processedCheckoutSessions.length > 0),
+    orgs.some((o: { admin?: boolean; balance?: number; processedCheckoutSessions?: unknown }) =>
+      Boolean(o.admin) || isPayingOrg(o)
     );
 
   if (phoneVerified === false && !hasPaidOrg) {
@@ -2819,11 +2857,29 @@ const Dashboard = () => {
 
   const activeOrg = orgs.find((o: { id: string }) => o.id === activeOrgId);
   const isOrgAdmin = Boolean(activeOrg?.admin);
-  const isActiveOrgPaid = isOrgAdmin ||
-    (activeOrg?.balance ?? 0) > 0 ||
-    (Array.isArray(activeOrg?.processedCheckoutSessions) &&
-      activeOrg.processedCheckoutSessions.length > 0);
+  const isActiveOrgPaid = isOrgAdmin || isPayingOrg(activeOrg);
   const isTrialAvailable = !isOrgAdmin && !Boolean(activeOrg?.trialUsed);
+
+  const handleCustomDomainTopup = async () => {
+    if (!activeOrgId) return;
+    captureDashboardEvent("topup_cta_clicked", {
+      org_id: activeOrgId,
+      source: "custom_domain",
+    });
+    setCustomDomainTopupLoading(true);
+    setCustomDomainTopupError(null);
+    try {
+      window.location.href = await requestTopupCheckoutUrl(
+        userToken,
+        activeOrgId,
+      );
+    } catch (e: unknown) {
+      setCustomDomainTopupError(
+        e instanceof Error ? e.message : "Failed to start checkout",
+      );
+      setCustomDomainTopupLoading(false);
+    }
+  };
 
   return (
     <div class="space-y-6">
@@ -2900,24 +2956,15 @@ const Dashboard = () => {
                 name,
                 nonce: (prev?.nonce ?? 0) + 1,
               }))}
-            onTopup={async () => {
-              captureDashboardEvent("topup_cta_clicked", {
-                org_id: activeOrgId,
-                source: "custom_domain",
-              });
-              try {
-                window.location.href = await requestTopupCheckoutUrl(
-                  userToken,
-                  activeOrgId,
-                );
-              } catch (e) {
-                console.error(e);
-              }
-            }}
+            onTopup={handleCustomDomainTopup}
+            topupLoading={customDomainTopupLoading}
+            topupError={customDomainTopupError}
+            onDismissTopupError={() => setCustomDomainTopupError(null)}
           />
           <BillingSection
             orgId={activeOrgId}
             userToken={userToken}
+            isPaid={isActiveOrgPaid}
             trialAvailable={isTrialAvailable}
             refreshTrigger={balanceRefreshKey}
           />

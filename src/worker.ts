@@ -46,6 +46,22 @@ export const attachSecurityHeaders = (
   });
 };
 
+const noIndexAssetPaths = new Set([
+  "/login",
+  "/signup",
+  "/sign-up",
+  "/register",
+  "/auth/signup",
+  "/app",
+]);
+
+export const isNoIndexAssetPath = (pathname: string): boolean => {
+  const normalized = pathname.length > 1
+    ? pathname.replace(/\/+$/, "")
+    : pathname;
+  return noIndexAssetPaths.has(normalized);
+};
+
 export default {
   // deno-lint-ignore no-explicit-any
   async fetch(req: Request, env: Record<string, any>, ctx: any) {
@@ -62,7 +78,8 @@ export default {
         const assetRes = await env.ASSETS.fetch(req);
         return attachSecurityHeaders(
           assetRes,
-          url.hostname === "api.theagentmail.net",
+          url.hostname === "api.theagentmail.net" ||
+            isNoIndexAssetPath(url.pathname),
         );
       }
     }

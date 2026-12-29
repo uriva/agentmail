@@ -56,7 +56,7 @@ mcp_servers:
 Always pass `Authorization: Bearer $AGENTMAIL_KEY`.
 
 - **Account-scoped key (`am_...`)**: Safe to hand to a single agent; restricted to that single mailbox via shortcut routes (`/v1/account`, `/v1/messages`, `/v1/webhooks`). Pass `"scope": "read"` (or choose **Read-only** in the dashboard) to enforce server-side read-only access across both REST (`403` on writes) and `/mcp` (omits `send_email`).
-- **Org-scoped key (`am_org_...`)**: Full org access to provision/list/delete mailboxes and check billing balance (also supports `"scope": "read"`).
+- **Org-scoped key (`am_...`)**: Full org access to provision/list/delete mailboxes and check billing balance (also supports `"scope": "read"`).
 
 ### Send email (account-scoped key)
 ```bash

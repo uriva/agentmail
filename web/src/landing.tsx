@@ -40,7 +40,7 @@ const TerminalDot = ({ color }: { color: string }) => (
 
 const curlExample = `curl -X POST \\
   https://api.theagentmail.net/v1/accounts \\
-  -H "Authorization: Bearer am_live_..." \\
+  -H "Authorization: Bearer am_..." \\
   -H "Content-Type: application/json" \\
   -d '{"address": "deploy-bot"}'
 
@@ -184,6 +184,32 @@ const Landing = () => {
                 </div>
               ))}
             </dl>
+            <p class="text-xs text-slate-400 mt-5 leading-relaxed">
+              Open-source MIT{" "}
+              <span class="font-mono text-slate-200">theagentmail.net</span>{" "}
+              ($1/mo flat prepaid) — compare{" "}
+              <a
+                href="/compare/agentmail-vs-agentmail-to"
+                class="text-blue-400 hover:text-blue-300 underline underline-offset-2"
+              >
+                vs agentmail.to
+              </a>
+              ,{" "}
+              <a
+                href="/compare/agentmail-vs-resend"
+                class="text-blue-400 hover:text-blue-300 underline underline-offset-2"
+              >
+                vs Resend
+              </a>
+              , or{" "}
+              <a
+                href="/compare"
+                class="text-blue-400 hover:text-blue-300 underline underline-offset-2"
+              >
+                all alternatives
+              </a>
+              .
+            </p>
           </div>
 
           <div class="terminal-card rounded-2xl overflow-hidden min-w-0">

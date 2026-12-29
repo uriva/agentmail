@@ -64,7 +64,7 @@ const faqs = [
   },
   {
     q: "Can I manage custom domains through MCP?",
-    a: "Yes. Org-scoped API keys (am_org_...) expose list_domains, add_domain, verify_domain, and delete_domain on https://api.theagentmail.net/mcp.",
+    a: "Yes. Org-scoped API keys (am_...) expose list_domains, add_domain, verify_domain, and delete_domain on https://api.theagentmail.net/mcp.",
   },
 ];
 
@@ -139,7 +139,7 @@ export const GuideCustomDomains = () => {
           </a>{" "}
           (Custom Domains section) or call{" "}
           <code class="text-slate-200">POST /v1/domains</code> with an
-          org-scoped key (<code class="text-slate-200">am_org_...</code>). This
+          org-scoped key (<code class="text-slate-200">am_...</code>). This
           deducts ${domainPrice} for the first 30-day cycle and returns the DNS
           records to publish:
         </p>
