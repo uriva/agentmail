@@ -37,14 +37,16 @@ type McpToolDef = {
   readonly annotations: McpToolAnnotations;
 };
 
-const supportedProtocolVersions = new Set([
+export const mcpSupportedProtocolVersions = [
   "2025-11-25",
   "2025-06-18",
   "2025-03-26",
   "2024-11-05",
-]);
+] as const;
+const supportedProtocolVersions = new Set<string>(mcpSupportedProtocolVersions);
 const defaultProtocolVersion = "2025-03-26";
-const serverInfo = { name: "agentmail", version: "0.2.1" };
+export const mcpServerInfo = { name: "agentmail", version: "0.2.1" } as const;
+const serverInfo = mcpServerInfo;
 
 const negotiateProtocolVersion = (params?: Record<string, unknown>): string => {
   const requested = typeof params?.protocolVersion === "string"
@@ -858,6 +860,8 @@ export const handleMcpInfo = (req: Request): Promise<Response> => {
       authentication: "Authorization: Bearer am_...",
       docs: "https://theagentmail.net/docs#mcp",
       llmsTxt: "https://theagentmail.net/llms.txt",
+      aiCatalog: "https://theagentmail.net/.well-known/ai-catalog.json",
+      serverCard: "https://api.theagentmail.net/mcp/server-card",
       quickStart:
         'claude mcp add --transport http agentmail https://api.theagentmail.net/mcp --header "Authorization: Bearer am_..."',
     }),

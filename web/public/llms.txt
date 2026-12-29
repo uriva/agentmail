@@ -6,6 +6,8 @@
 - Hermes Plugin Marketplace: https://hermes-agent.nousresearch.com/marketplace/theagentmail (`hermes plugins install theagentmail`)
 - API Base URL: https://api.theagentmail.net
 - OpenAPI 3.1 Spec: https://theagentmail.net/openapi.json
+- AI Catalog (`ai-catalog.io`): https://theagentmail.net/.well-known/ai-catalog.json
+- MCP Server Card: https://theagentmail.net/.well-known/mcp/server-card.json
 - Docs: https://theagentmail.net/docs
 - Pricing: https://theagentmail.net/pricing
 - Source Code (MIT): https://github.com/uriva/agentmail
