@@ -674,7 +674,10 @@ const CreateAccountFeedback = ({
   </>
 );
 
+const viewedZeroMailboxHeroOrgs = new Set<string>();
+
 const ZeroMailboxHeroCard = ({
+  orgId,
   newAddress,
   onAddressInput,
   selectedDomain,
@@ -689,6 +692,7 @@ const ZeroMailboxHeroCard = ({
   onCreate,
   onQuickTopup,
 }: {
+  orgId: string;
   newAddress: string;
   onAddressInput: (next: string) => void;
   selectedDomain: string;
@@ -703,6 +707,15 @@ const ZeroMailboxHeroCard = ({
   onCreate: () => void;
   onQuickTopup: () => void;
 }) => {
+  useEffect(() => {
+    if (viewedZeroMailboxHeroOrgs.has(orgId)) return;
+    viewedZeroMailboxHeroOrgs.add(orgId);
+    captureDashboardEvent("zero_mailbox_hero_viewed", {
+      org_id: orgId,
+      trial_available: String(Boolean(trialAvailable)),
+    });
+  }, [orgId, trialAvailable]);
+
   const ctaLabel = creating
     ? "Creating..."
     : addressValidation?.ok
@@ -1071,6 +1084,7 @@ const AccountsList = ({
   if (accounts.length === 0) {
     return (
       <ZeroMailboxHeroCard
+        orgId={orgId}
         newAddress={newAddress}
         onAddressInput={(next) => {
           setNewAddress(next);
