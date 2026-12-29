@@ -116,6 +116,7 @@ Deno.test("SEO & routing: unknown paths return HTTP 404 without breaking legitim
       "/compare/agentmail-vs-resend",
       "/compare/agentmail-vs-mailosaur",
       "/compare/agentmail-vs-mailslurp",
+      "/compare/agentmail-vs-testmail",
       "/guides/custom-domains",
       "/app",
       "/login",
@@ -123,11 +124,14 @@ Deno.test("SEO & routing: unknown paths return HTTP 404 without breaking legitim
       "/guides/hermes-openclaw",
       "/guides/python",
       "/guides/e2e-email-testing",
+      "/guides/playwright-email-testing",
+      "/guides/gmail-alternative-for-ai-agents",
       "/self-host",
       "/blog/shared-email-domain-for-ai-agents",
       "/privacy",
       "/terms",
       "/llms.txt",
+      "/openapi.json",
     ];
     await Promise.all(
       validPaths.map(async (path) => {
@@ -199,10 +203,25 @@ Deno.test("SEO & routing: sitemap, llms.txt, internal links, and prerendered com
     sitemapXml.matchAll(/<loc>([^<]+)<\/loc>/g),
     (m) => m[1]!,
   );
-  assertEquals(sitemapLocs.length, 18, "sitemap.xml should list 18 URLs");
+  assertEquals(sitemapLocs.length, 21, "sitemap.xml should list 21 URLs");
   assert(
     sitemapLocs.includes(
       "https://theagentmail.net/compare/agentmail-vs-mailslurp",
+    ),
+  );
+  assert(
+    sitemapLocs.includes(
+      "https://theagentmail.net/compare/agentmail-vs-testmail",
+    ),
+  );
+  assert(
+    sitemapLocs.includes(
+      "https://theagentmail.net/guides/playwright-email-testing",
+    ),
+  );
+  assert(
+    sitemapLocs.includes(
+      "https://theagentmail.net/guides/gmail-alternative-for-ai-agents",
     ),
   );
   assert(
@@ -211,11 +230,27 @@ Deno.test("SEO & routing: sitemap, llms.txt, internal links, and prerendered com
     ),
   );
 
+  const openapiRaw = await readText("web/public/openapi.json");
+  const openapi = JSON.parse(openapiRaw) as {
+    openapi?: string;
+    paths?: Record<string, unknown>;
+  };
+  assertEquals(openapi.openapi, "3.1.0");
+  assert(openapi.paths && "/v1/messages/{messageId}" in openapi.paths);
+  assert(openapi.paths && "/v1/accounts/usage" in openapi.paths);
+  assert(openapi.paths && "/v1/domains" in openapi.paths);
+  assert(openapi.paths && "/v1/billing/checkout" in openapi.paths);
+  assert(openapi.paths && "/health" in openapi.paths);
+  assert(llmsTxt.includes("https://theagentmail.net/openapi.json"));
+  assert(docsTsx.includes("https://theagentmail.net/openapi.json"));
+
   const canonicalLlmsRoutes = [
     "/guides/mcp",
     "/guides/hermes-openclaw",
     "/guides/python",
     "/guides/e2e-email-testing",
+    "/guides/playwright-email-testing",
+    "/guides/gmail-alternative-for-ai-agents",
     "/guides/custom-domains",
     "/self-host",
     "/blog/shared-email-domain-for-ai-agents",
@@ -223,6 +258,7 @@ Deno.test("SEO & routing: sitemap, llms.txt, internal links, and prerendered com
     "/compare/agentmail-vs-agentmail-to",
     "/compare/agentmail-vs-mailosaur",
     "/compare/agentmail-vs-mailslurp",
+    "/compare/agentmail-vs-testmail",
     "/compare/agentmail-vs-resend",
   ];
   canonicalLlmsRoutes.forEach((route) =>
@@ -278,9 +314,12 @@ Deno.test("SEO & routing: sitemap, llms.txt, internal links, and prerendered com
     "/pricing",
     "/compare",
     "/compare/agentmail-vs-mailslurp",
+    "/compare/agentmail-vs-testmail",
     "/compare/agentmail-vs-agentmail-to",
     "/guides/mcp",
     "/guides/e2e-email-testing",
+    "/guides/playwright-email-testing",
+    "/guides/gmail-alternative-for-ai-agents",
   ];
   const allExist = (
     await Promise.all(

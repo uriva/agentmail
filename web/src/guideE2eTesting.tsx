@@ -251,21 +251,36 @@ export const GuideE2eTesting = () => {
           How AgentMail compares for E2E &amp; QA email testing
         </h2>
         <p class="text-slate-400 text-sm mb-4">
-          Evaluating QA email suites? See our full{" "}
+          Using Playwright? Jump to our dedicated{" "}
+          <a
+            href="/guides/playwright-email-testing"
+            class="text-blue-400 hover:text-blue-300"
+          >
+            Playwright Email &amp; OTP Testing Guide →
+          </a>{" "}
+          with reusable fixtures and GitHub Actions setup. Evaluating QA email
+          suites? See{" "}
           <a
             href="/compare/agentmail-vs-mailosaur"
             class="text-blue-400 hover:text-blue-300"
           >
             AgentMail vs Mailosaur →
-          </a>{" "}
-          and{" "}
+          </a>
+          ,{" "}
           <a
             href="/compare/agentmail-vs-mailslurp"
             class="text-blue-400 hover:text-blue-300"
           >
             AgentMail vs MailSlurp →
-          </a>{" "}
-          comparisons.
+          </a>
+          , and{" "}
+          <a
+            href="/compare/agentmail-vs-testmail"
+            class="text-blue-400 hover:text-blue-300"
+          >
+            AgentMail vs Testmail.app →
+          </a>
+          .
         </p>
         <div class="overflow-x-auto rounded-2xl border border-slate-700 bg-slate-900/60">
           <table class="w-full text-left border-collapse text-sm">
@@ -311,6 +326,12 @@ export const GuideE2eTesting = () => {
           Create a QA inbox →
         </a>
         <a
+          href="/guides/playwright-email-testing"
+          class="px-5 py-2.5 border border-slate-600 hover:border-slate-400 text-slate-200 font-medium rounded-lg transition-colors"
+        >
+          Playwright fixture guide
+        </a>
+        <a
           href="/compare/agentmail-vs-mailosaur"
           class="px-5 py-2.5 border border-slate-600 hover:border-slate-400 text-slate-200 font-medium rounded-lg transition-colors"
         >
@@ -321,6 +342,12 @@ export const GuideE2eTesting = () => {
           class="px-5 py-2.5 border border-slate-600 hover:border-slate-400 text-slate-200 font-medium rounded-lg transition-colors"
         >
           AgentMail vs MailSlurp
+        </a>
+        <a
+          href="/compare/agentmail-vs-testmail"
+          class="px-5 py-2.5 border border-slate-600 hover:border-slate-400 text-slate-200 font-medium rounded-lg transition-colors"
+        >
+          AgentMail vs Testmail.app
         </a>
         <a
           href="/docs"

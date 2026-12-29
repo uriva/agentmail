@@ -81,7 +81,14 @@ const Docs = () => {
         Base URL:{" "}
         <code class="text-white bg-slate-800 px-2 py-0.5 rounded">
           https://api.theagentmail.net
-        </code>
+        </code>{" "}
+        ·{" "}
+        <a
+          href="https://theagentmail.net/openapi.json"
+          class="text-blue-400 hover:text-blue-300 font-mono text-sm"
+        >
+          OpenAPI 3.1 JSON
+        </a>
       </p>
 
       <div class="mb-8 p-5 rounded-xl border border-blue-500/30 bg-blue-500/[0.06] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -1165,6 +1172,17 @@ messages = requests.get(
           wire up webhooks without extra docs.
         </p>
         <p>
+          Need a machine-readable schema for codegen, Postman, or tool calling?
+          Fetch the static OpenAPI 3.1 spec at{" "}
+          <a
+            href="https://theagentmail.net/openapi.json"
+            class="text-blue-400 hover:text-blue-300 font-mono"
+          >
+            https://theagentmail.net/openapi.json
+          </a>
+          .
+        </p>
+        <p>
           Install the standard AgentSkill for Claude Code, OpenCode, Cursor,
           Codex, and other compatible agents:
         </p>
@@ -1199,6 +1217,22 @@ messages = requests.get(
                 class="text-blue-400 hover:text-blue-300"
               >
                 E2E &amp; QA Email Testing Guide →
+              </a>
+            </li>
+            <li>
+              <a
+                href="/guides/playwright-email-testing"
+                class="text-blue-400 hover:text-blue-300"
+              >
+                Playwright Email &amp; OTP Testing Guide →
+              </a>
+            </li>
+            <li>
+              <a
+                href="/guides/gmail-alternative-for-ai-agents"
+                class="text-blue-400 hover:text-blue-300"
+              >
+                Gmail Alternative for AI Agents →
               </a>
             </li>
             <li>
@@ -1262,6 +1296,14 @@ messages = requests.get(
                 class="text-blue-400 hover:text-blue-300"
               >
                 AgentMail vs MailSlurp →
+              </a>
+            </li>
+            <li>
+              <a
+                href="/compare/agentmail-vs-testmail"
+                class="text-blue-400 hover:text-blue-300"
+              >
+                AgentMail vs Testmail.app →
               </a>
             </li>
           </ul>

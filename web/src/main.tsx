@@ -18,12 +18,15 @@ import { Compare } from "./compare.tsx";
 import { CompareResend } from "./compareResend.tsx";
 import { CompareMailosaur } from "./compareMailosaur.tsx";
 import { CompareMailSlurp } from "./compareMailSlurp.tsx";
+import { CompareTestmail } from "./compareTestmail.tsx";
 import { CompareAgentmailTo } from "./compareAgentmailTo.tsx";
 import { GuideCustomDomains } from "./guideCustomDomains.tsx";
 import { GuideMcp } from "./guideMcp.tsx";
 import { GuideHermesOpenclaw } from "./guideHermesOpenclaw.tsx";
 import { GuidePython } from "./guidePython.tsx";
 import { GuideE2eTesting } from "./guideE2eTesting.tsx";
+import { GuidePlaywright } from "./guidePlaywright.tsx";
+import { GuideGmailAlternative } from "./guideGmailAlternative.tsx";
 import { SelfHost } from "./selfHost.tsx";
 import { BlogSharedDomain } from "./blogSharedDomain.tsx";
 import { Header } from "./header.tsx";
@@ -130,6 +133,10 @@ const App = () => (
             component={CompareMailSlurp}
           />
           <Route
+            path="/compare/agentmail-vs-testmail"
+            component={CompareTestmail}
+          />
+          <Route
             path="/compare/agentmail-vs-agentmail-to"
             component={CompareAgentmailTo}
           />
@@ -138,6 +145,14 @@ const App = () => (
           <Route path="/guides/hermes-openclaw" component={GuideHermesOpenclaw} />
           <Route path="/guides/python" component={GuidePython} />
           <Route path="/guides/e2e-email-testing" component={GuideE2eTesting} />
+          <Route
+            path="/guides/playwright-email-testing"
+            component={GuidePlaywright}
+          />
+          <Route
+            path="/guides/gmail-alternative-for-ai-agents"
+            component={GuideGmailAlternative}
+          />
           <Route path="/self-host" component={SelfHost} />
           <Route
             path="/blog/shared-email-domain-for-ai-agents"

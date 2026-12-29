@@ -1,0 +1,1891 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "AgentMail API",
+    "version": "1.0.0",
+    "summary": "Open-source (MIT) email infrastructure for AI agents and E2E/QA testing.",
+    "description": "REST API for provisioning @theagentmail.net and custom-domain mailboxes, sending and receiving emails with attachments, managing scoped API keys, registering HMAC-SHA256 webhooks, verifying custom domains, and checking prepaid billing balance. Authenticate with `Authorization: Bearer am_...` (org-scoped keys for org operations; account-scoped keys for single-mailbox shortcut routes). A hosted Streamable HTTP Remote MCP server is also available at `https://api.theagentmail.net/mcp`.",
+    "contact": {
+      "name": "AgentMail Support",
+      "email": "support@theagentmail.net",
+      "url": "https://theagentmail.net/docs"
+    },
+    "license": {
+      "name": "MIT",
+      "url": "https://github.com/uriva/agentmail/blob/main/LICENSE"
+    }
+  },
+  "servers": [
+    {
+      "url": "https://api.theagentmail.net",
+      "description": "Production API"
+    }
+  ],
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "tags": [
+    {
+      "name": "Accounts",
+      "description": "Create, list, inspect, update, and delete agent mailboxes and query usage."
+    },
+    {
+      "name": "Messages",
+      "description": "Send emails, list inbox messages, read full message bodies (`bodyText` / `bodyHtml`), and fetch signed attachment URLs."
+    },
+    {
+      "name": "API Keys",
+      "description": "Mint and manage org-scoped and account-scoped API keys (`am_...`) with `read_write` or server-side `read` scope."
+    },
+    {
+      "name": "Webhooks",
+      "description": "Register and manage inbound HTTPS webhooks signed with `X-AgentMail-Signature-256` and `X-AgentMail-Timestamp`."
+    },
+    {
+      "name": "Custom Domains",
+      "description": "Register, verify DNS (DKIM, SPF, Receiving MX), list, and delete custom domains ($1/mo per domain, up to 5 per org)."
+    },
+    {
+      "name": "Billing",
+      "description": "Check prepaid balance and create or sync Stripe Checkout top-up sessions ($5 minimum, never expires)."
+    },
+    {
+      "name": "Health",
+      "description": "Service health check."
+    }
+  ],
+  "paths": {
+    "/health": {
+      "get": {
+        "tags": ["Health"],
+        "operationId": "getHealth",
+        "summary": "Health check",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Service is healthy.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["status"],
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "const": "ok"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/accounts": {
+      "post": {
+        "tags": ["Accounts"],
+        "operationId": "createAccount",
+        "summary": "Create a mailbox",
+        "description": "Creates a mailbox on `@theagentmail.net` or a verified custom domain. Requires an org-scoped API key. First mailbox is free for 30 days after phone verification; paid mailboxes cost $1/month from your prepaid balance.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateAccountRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Mailbox created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data"],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Account"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "402": { "$ref": "#/components/responses/PaymentRequired" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "409": { "$ref": "#/components/responses/Conflict" }
+        }
+      },
+      "get": {
+        "tags": ["Accounts"],
+        "operationId": "listAccounts",
+        "summary": "List organization mailboxes",
+        "description": "Lists all mailboxes in the organization. Requires an org-scoped API key.",
+        "responses": {
+          "200": {
+            "description": "List of mailboxes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data"],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Account"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" }
+        }
+      },
+      "patch": {
+        "tags": ["Accounts"],
+        "operationId": "updateAccountsOutboundScan",
+        "summary": "Toggle outbound content scan for custom-domain mailboxes",
+        "description": "Updates `skipOutboundScan` for all mailboxes belonging to the specified custom domains. Mailboxes on `@theagentmail.net` always keep the content judge and are returned in `skipped`. Requires an org-scoped read-write API key.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["domains", "skipOutboundScan"],
+                "properties": {
+                  "domains": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": { "type": "string" },
+                    "example": ["agents.yourdomain.com"]
+                  },
+                  "skipOutboundScan": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Outbound scan settings updated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data"],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": ["updated", "skipped"],
+                      "properties": {
+                        "updated": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": ["id", "address", "skipOutboundScan"],
+                            "properties": {
+                              "id": { "type": "string" },
+                              "address": { "type": "string" },
+                              "skipOutboundScan": { "type": "boolean" }
+                            }
+                          }
+                        },
+                        "skipped": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": ["id", "address", "reason"],
+                            "properties": {
+                              "id": { "type": "string" },
+                              "address": { "type": "string" },
+                              "reason": { "type": "string" }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      }
+    },
+    "/v1/accounts/usage": {
+      "get": {
+        "tags": ["Accounts"],
+        "operationId": "getAccountsUsage",
+        "summary": "Get send/receive usage across organization mailboxes",
+        "description": "Returns daily (UTC) and 30-day send and receive counts keyed by `accountId`. Requires an org-scoped API key.",
+        "responses": {
+          "200": {
+            "description": "Per-mailbox usage map.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data"],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "$ref": "#/components/schemas/AccountUsage"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" }
+        }
+      }
+    },
+    "/v1/accounts/{accountId}": {
+      "parameters": [
+        { "$ref": "#/components/parameters/AccountId" }
+      ],
+      "get": {
+        "tags": ["Accounts"],
+        "operationId": "getAccount",
+        "summary": "Get mailbox details",
+        "responses": {
+          "200": {
+            "description": "Mailbox details.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data"],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Account"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      },
+      "delete": {
+        "tags": ["Accounts"],
+        "operationId": "deleteAccount",
+        "summary": "Delete a mailbox",
+        "description": "Permanently deletes the mailbox along with its messages, attachments, and webhooks. Requires an org-scoped read-write API key.",
+        "responses": {
+          "204": { "description": "Mailbox deleted." },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      }
+    },
+    "/v1/account": {
+      "get": {
+        "tags": ["Accounts"],
+        "operationId": "getScopedAccount",
+        "summary": "Get current mailbox (account-scoped key shortcut)",
+        "description": "Shortcut route requiring an account-scoped API key (`am_...`).",
+        "responses": {
+          "200": {
+            "description": "Mailbox details.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data"],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Account"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" }
+        }
+      },
+      "delete": {
+        "tags": ["Accounts"],
+        "operationId": "deleteScopedAccount",
+        "summary": "Delete current mailbox (account-scoped key shortcut)",
+        "description": "Permanently deletes the mailbox bound to the account-scoped read-write API key.",
+        "responses": {
+          "204": { "description": "Mailbox deleted." },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" }
+        }
+      }
+    },
+    "/v1/messages": {
+      "post": {
+        "tags": ["Messages"],
+        "operationId": "sendScopedMessage",
+        "summary": "Send an email (account-scoped key shortcut)",
+        "description": "Sends an email from the mailbox bound to the account-scoped read-write API key (`am_...`). Blocked with `403 FORBIDDEN` on `scope: \"read\"` keys.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendMessageRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Email sent.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data"],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/SentMessage"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "402": { "$ref": "#/components/responses/PaymentRequired" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "413": { "$ref": "#/components/responses/PayloadTooLarge" },
+          "429": { "$ref": "#/components/responses/TooManyRequests" },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      },
+      "get": {
+        "tags": ["Messages"],
+        "operationId": "listScopedMessages",
+        "summary": "List messages (account-scoped key shortcut)",
+        "description": "Lists inbound and outbound message summaries for the mailbox bound to the account-scoped API key.",
+        "responses": {
+          "200": {
+            "description": "List of message summaries.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data"],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/MessageSummary"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" }
+        }
+      }
+    },
+    "/v1/messages/{messageId}": {
+      "parameters": [
+        { "$ref": "#/components/parameters/MessageId" }
+      ],
+      "get": {
+        "tags": ["Messages"],
+        "operationId": "getScopedMessage",
+        "summary": "Get full message body and attachments (account-scoped key shortcut)",
+        "description": "Returns full message details including `bodyText`, `bodyHtml`, threading headers, and attachment metadata.",
+        "responses": {
+          "200": {
+            "description": "Full message details.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data"],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/MessageDetail"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      }
+    },
+    "/v1/messages/{messageId}/attachments/{attachmentId}": {
+      "parameters": [
+        { "$ref": "#/components/parameters/MessageId" },
+        { "$ref": "#/components/parameters/AttachmentId" }
+      ],
+      "get": {
+        "tags": ["Messages"],
+        "operationId": "getScopedAttachmentUrl",
+        "summary": "Get signed attachment download URL (account-scoped key shortcut)",
+        "description": "Returns a 1-hour signed download URL for an email attachment.",
+        "responses": {
+          "200": {
+            "description": "Signed download URL and attachment metadata.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data"],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/AttachmentDownload"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      }
+    },
+    "/v1/accounts/{accountId}/messages": {
+      "parameters": [
+        { "$ref": "#/components/parameters/AccountId" }
+      ],
+      "post": {
+        "tags": ["Messages"],
+        "operationId": "sendMessage",
+        "summary": "Send an email from a mailbox",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendMessageRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Email sent.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data"],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/SentMessage"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "402": { "$ref": "#/components/responses/PaymentRequired" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "413": { "$ref": "#/components/responses/PayloadTooLarge" },
+          "429": { "$ref": "#/components/responses/TooManyRequests" },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      },
+      "get": {
+        "tags": ["Messages"],
+        "operationId": "listMessages",
+        "summary": "List messages for a mailbox",
+        "responses": {
+          "200": {
+            "description": "List of message summaries.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data"],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/MessageSummary"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      }
+    },
+    "/v1/accounts/{accountId}/messages/{messageId}": {
+      "parameters": [
+        { "$ref": "#/components/parameters/AccountId" },
+        { "$ref": "#/components/parameters/MessageId" }
+      ],
+      "get": {
+        "tags": ["Messages"],
+        "operationId": "getMessage",
+        "summary": "Get full message details (`bodyText` / `bodyHtml`)",
+        "responses": {
+          "200": {
+            "description": "Full message details.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data"],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/MessageDetail"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      }
+    },
+    "/v1/accounts/{accountId}/messages/{messageId}/attachments/{attachmentId}": {
+      "parameters": [
+        { "$ref": "#/components/parameters/AccountId" },
+        { "$ref": "#/components/parameters/MessageId" },
+        { "$ref": "#/components/parameters/AttachmentId" }
+      ],
+      "get": {
+        "tags": ["Messages"],
+        "operationId": "getAttachmentUrl",
+        "summary": "Get signed download URL for an attachment",
+        "responses": {
+          "200": {
+            "description": "Signed download URL and attachment metadata.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data"],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/AttachmentDownload"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      }
+    },
+    "/v1/accounts/{accountId}/api-keys": {
+      "parameters": [
+        { "$ref": "#/components/parameters/AccountId" }
+      ],
+      "post": {
+        "tags": ["API Keys"],
+        "operationId": "createAccountApiKey",
+        "summary": "Create an account-scoped API key",
+        "description": "Creates an API key (`am_...`) restricted to a single mailbox. Pass `scope: \"read\"` to enforce server-side read-only access on both REST and Remote MCP. Requires an org-scoped read-write API key. The plaintext key is returned only once.",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "example": "playwright-ci-readonly"
+                  },
+                  "scope": {
+                    "type": "string",
+                    "enum": ["read_write", "read"],
+                    "default": "read_write"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Account-scoped API key created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data"],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/CreatedApiKey"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      }
+    },
+    "/v1/api-keys": {
+      "get": {
+        "tags": ["API Keys"],
+        "operationId": "listApiKeys",
+        "summary": "List organization API keys (dashboard user token)",
+        "description": "Lists metadata for all organization and account API keys. Requires a dashboard session token and `X-Org-Id` header.",
+        "responses": {
+          "200": {
+            "description": "List of API keys.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data"],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ApiKeySummary"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" }
+        }
+      },
+      "post": {
+        "tags": ["API Keys"],
+        "operationId": "createApiKey",
+        "summary": "Create an org or account API key (dashboard user token)",
+        "description": "Creates an API key (`am_...`). Omit `accountId` for an org-scoped key, or provide `accountId` for a mailbox-scoped key. Requires a dashboard session token and `X-Org-Id` header.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": { "type": "string" },
+                  "accountId": { "type": "string" },
+                  "scope": {
+                    "type": "string",
+                    "enum": ["read_write", "read"],
+                    "default": "read_write"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "API key created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data"],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/CreatedApiKey"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      }
+    },
+    "/v1/api-keys/{apiKeyId}": {
+      "parameters": [
+        {
+          "name": "apiKeyId",
+          "in": "path",
+          "required": true,
+          "schema": { "type": "string" }
+        }
+      ],
+      "delete": {
+        "tags": ["API Keys"],
+        "operationId": "deleteApiKey",
+        "summary": "Revoke an API key (dashboard user token)",
+        "responses": {
+          "200": {
+            "description": "API key revoked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data"],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": ["deleted"],
+                      "properties": {
+                        "deleted": { "type": "boolean", "const": true }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      }
+    },
+    "/v1/webhooks": {
+      "post": {
+        "tags": ["Webhooks"],
+        "operationId": "createScopedWebhook",
+        "summary": "Register an inbound webhook (account-scoped key shortcut)",
+        "description": "Registers a public HTTPS webhook (up to 5 per mailbox). Deliveries include `X-AgentMail-Signature-256` (`v1=<hex>` HMAC-SHA256 of `${timestamp}.${rawBody}`) and `X-AgentMail-Timestamp`, with up to 3 automatic retries using exponential backoff (1s, 2s, 4s).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateWebhookRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Webhook created. Save `secret` — it is only returned on creation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data"],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/CreatedWebhook"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" }
+        }
+      },
+      "get": {
+        "tags": ["Webhooks"],
+        "operationId": "listScopedWebhooks",
+        "summary": "List webhooks (account-scoped key shortcut)",
+        "responses": {
+          "200": {
+            "description": "List of webhooks.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data"],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Webhook"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" }
+        }
+      }
+    },
+    "/v1/webhooks/{webhookId}": {
+      "parameters": [
+        { "$ref": "#/components/parameters/WebhookId" }
+      ],
+      "delete": {
+        "tags": ["Webhooks"],
+        "operationId": "deleteScopedWebhook",
+        "summary": "Delete a webhook (account-scoped key shortcut)",
+        "responses": {
+          "204": { "description": "Webhook deleted." },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      }
+    },
+    "/v1/accounts/{accountId}/webhooks": {
+      "parameters": [
+        { "$ref": "#/components/parameters/AccountId" }
+      ],
+      "post": {
+        "tags": ["Webhooks"],
+        "operationId": "createWebhook",
+        "summary": "Register an inbound webhook for a mailbox",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateWebhookRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Webhook created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data"],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/CreatedWebhook"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      },
+      "get": {
+        "tags": ["Webhooks"],
+        "operationId": "listWebhooks",
+        "summary": "List webhooks for a mailbox",
+        "responses": {
+          "200": {
+            "description": "List of webhooks.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data"],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Webhook"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      }
+    },
+    "/v1/accounts/{accountId}/webhooks/{webhookId}": {
+      "parameters": [
+        { "$ref": "#/components/parameters/AccountId" },
+        { "$ref": "#/components/parameters/WebhookId" }
+      ],
+      "delete": {
+        "tags": ["Webhooks"],
+        "operationId": "deleteWebhook",
+        "summary": "Delete a webhook for a mailbox",
+        "responses": {
+          "204": { "description": "Webhook deleted." },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      }
+    },
+    "/v1/domains": {
+      "post": {
+        "tags": ["Custom Domains"],
+        "operationId": "createDomain",
+        "summary": "Register a custom domain",
+        "description": "Registers a custom domain or subdomain (up to 5 per org, paid accounts only). Deducts $1/month from your prepaid balance and returns the DKIM, SPF, and Receiving MX DNS records to publish. Requires an org-scoped read-write API key.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["name"],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "example": "agents.yourdomain.com"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Custom domain registered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data"],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/CustomDomain"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "402": { "$ref": "#/components/responses/PaymentRequired" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "409": { "$ref": "#/components/responses/Conflict" }
+        }
+      },
+      "get": {
+        "tags": ["Custom Domains"],
+        "operationId": "listDomains",
+        "summary": "List custom domains",
+        "responses": {
+          "200": {
+            "description": "List of custom domains.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data"],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/CustomDomain"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" }
+        }
+      }
+    },
+    "/v1/domains/{domainId}": {
+      "parameters": [
+        { "$ref": "#/components/parameters/DomainId" }
+      ],
+      "get": {
+        "tags": ["Custom Domains"],
+        "operationId": "getDomain",
+        "summary": "Get or refresh custom domain verification status",
+        "responses": {
+          "200": {
+            "description": "Custom domain details and DNS record statuses.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data"],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/CustomDomain"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      },
+      "delete": {
+        "tags": ["Custom Domains"],
+        "operationId": "deleteDomain",
+        "summary": "Delete an unused custom domain",
+        "description": "Deletes the custom domain. All mailboxes on that domain must be deleted first (`409 DOMAIN_IN_USE` otherwise).",
+        "responses": {
+          "204": { "description": "Custom domain deleted." },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "409": { "$ref": "#/components/responses/Conflict" }
+        }
+      }
+    },
+    "/v1/domains/{domainId}/verify": {
+      "parameters": [
+        { "$ref": "#/components/parameters/DomainId" }
+      ],
+      "post": {
+        "tags": ["Custom Domains"],
+        "operationId": "verifyDomain",
+        "summary": "Trigger DNS verification for a custom domain",
+        "responses": {
+          "200": {
+            "description": "Updated custom domain status and DNS record checks.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data"],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/CustomDomain"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      }
+    },
+    "/v1/billing/balance": {
+      "get": {
+        "tags": ["Billing"],
+        "operationId": "getBillingBalance",
+        "summary": "Get organization prepaid balance",
+        "description": "Returns the current prepaid balance (in USD), admin flag, and whether the 30-day free trial has been used. Requires an org-scoped API key.",
+        "responses": {
+          "200": {
+            "description": "Billing balance details.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data"],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/BillingBalance"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      }
+    },
+    "/v1/billing/checkout": {
+      "post": {
+        "tags": ["Billing"],
+        "operationId": "createBillingCheckout",
+        "summary": "Create a $5 prepaid Stripe Checkout session",
+        "description": "Creates a hosted Stripe Checkout URL to top up $5 (5 mailbox-months, never expires; supports card and USDC). Requires an org-scoped read-write API key.",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "successUrl": {
+                    "type": "string",
+                    "format": "uri",
+                    "description": "Optional redirect URL on https://theagentmail.net after checkout succeeds.",
+                    "example": "https://theagentmail.net/app?checkout=success&session_id={CHECKOUT_SESSION_ID}"
+                  },
+                  "cancelUrl": {
+                    "type": "string",
+                    "format": "uri",
+                    "description": "Optional redirect URL on https://theagentmail.net if checkout is cancelled.",
+                    "example": "https://theagentmail.net/app?checkout=cancelled"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Stripe Checkout URL.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data"],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": ["checkoutUrl"],
+                      "properties": {
+                        "checkoutUrl": {
+                          "type": "string",
+                          "format": "uri"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" }
+        }
+      }
+    },
+    "/v1/billing/sync": {
+      "post": {
+        "tags": ["Billing"],
+        "operationId": "syncBillingCheckout",
+        "summary": "Sync a completed Stripe Checkout session",
+        "description": "Verifies and credits a Stripe Checkout session ID (`cs_...`) to the organization balance immediately.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["sessionId"],
+                "properties": {
+                  "sessionId": {
+                    "type": "string",
+                    "pattern": "^cs_(?:live|test)_[a-zA-Z0-9]+$"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Checkout applied.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data"],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": ["success", "balance", "alreadyApplied"],
+                      "properties": {
+                        "success": { "type": "boolean" },
+                        "balance": { "type": "number" },
+                        "alreadyApplied": { "type": "boolean" }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Payment still pending settlement.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data"],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": ["pending"],
+                      "properties": {
+                        "pending": { "type": "boolean", "const": true }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" }
+        }
+      }
+    }
+  },
+  "webhooks": {
+    "email.received": {
+      "post": {
+        "summary": "Inbound email delivered",
+        "description": "Signed with `X-AgentMail-Signature-256` (`v1=<hex>` HMAC-SHA256 of `${timestamp}.${rawBody}`) and `X-AgentMail-Timestamp` (epoch ms). Retried up to 3 times with exponential backoff (1s, 2s, 4s).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailReceivedWebhookEvent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Webhook received."
+          }
+        }
+      }
+    },
+    "email.blocked": {
+      "post": {
+        "summary": "Trial verification email blocked",
+        "description": "Content-free notice sent when a free trial mailbox blocks an inbound signup/OTP/activation email. Never includes the blocked email's sender, subject, or body.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailBlockedWebhookEvent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Webhook received."
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "AgentMail API key (`am_...` for org-scoped or account-scoped keys)."
+      }
+    },
+    "parameters": {
+      "AccountId": {
+        "name": "accountId",
+        "in": "path",
+        "required": true,
+        "schema": { "type": "string" }
+      },
+      "MessageId": {
+        "name": "messageId",
+        "in": "path",
+        "required": true,
+        "schema": { "type": "string" }
+      },
+      "AttachmentId": {
+        "name": "attachmentId",
+        "in": "path",
+        "required": true,
+        "schema": { "type": "string" }
+      },
+      "WebhookId": {
+        "name": "webhookId",
+        "in": "path",
+        "required": true,
+        "schema": { "type": "string" }
+      },
+      "DomainId": {
+        "name": "domainId",
+        "in": "path",
+        "required": true,
+        "schema": { "type": "string" }
+      }
+    },
+    "responses": {
+      "BadRequest": {
+        "description": "Bad request or content rejected (e.g. `BAD_REQUEST`, `SPAM_REJECTED`, `RESERVED_ADDRESS`, `DOMAIN_NOT_FOUND`, `DOMAIN_NOT_VERIFIED`).",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+          }
+        }
+      },
+      "Unauthorized": {
+        "description": "Missing or invalid Bearer token (`UNAUTHORIZED`).",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+          }
+        }
+      },
+      "PaymentRequired": {
+        "description": "Insufficient prepaid balance or expired mailbox/domain (`INSUFFICIENT_BALANCE`, `ACCOUNT_EXPIRED`, `DOMAIN_EXPIRED`, `PAYMENT_REQUIRED`).",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+          }
+        }
+      },
+      "Forbidden": {
+        "description": "Forbidden for key scope or missing trial verification (`FORBIDDEN`, `PHONE_VERIFICATION_REQUIRED`).",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+          }
+        }
+      },
+      "NotFound": {
+        "description": "Resource not found (`NOT_FOUND`).",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+          }
+        }
+      },
+      "Conflict": {
+        "description": "Resource conflict (`ADDRESS_EXISTS`, `ADDRESS_RELEASED`, `DOMAIN_EXISTS`, `DOMAIN_IN_USE`).",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+          }
+        }
+      },
+      "PayloadTooLarge": {
+        "description": "Attachments exceed 10MB total size.",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+          }
+        }
+      },
+      "TooManyRequests": {
+        "description": "Daily or monthly quota exceeded (`DAILY_SEND_LIMIT_REACHED`, `SEND_LIMIT_REACHED`, `DAILY_SEND_CAP_REACHED`).",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+          }
+        }
+      },
+      "ServiceUnavailable": {
+        "description": "Temporary outbound safety check unavailable (`GUARD_UNAVAILABLE`).",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "ErrorResponse": {
+        "type": "object",
+        "required": ["error", "code"],
+        "properties": {
+          "error": { "type": "string" },
+          "code": { "type": "string" }
+        }
+      },
+      "CreateAccountRequest": {
+        "type": "object",
+        "required": ["address"],
+        "properties": {
+          "address": {
+            "type": "string",
+            "description": "Local-part (e.g. `my-agent`) or full email address (`my-agent@theagentmail.net` or `contact@agents.yourdomain.com`).",
+            "example": "my-agent@theagentmail.net"
+          },
+          "displayName": {
+            "type": "string",
+            "maxLength": 128,
+            "example": "My Agent"
+          },
+          "skipOutboundScan": {
+            "type": "boolean",
+            "description": "Applies only to mailboxes on your own verified custom domain (defaults to `true` on custom domains; ignored on `@theagentmail.net`)."
+          }
+        }
+      },
+      "Account": {
+        "type": "object",
+        "required": ["id", "address", "isFrozen", "sendsThisMonth"],
+        "properties": {
+          "id": { "type": "string" },
+          "address": { "type": "string", "format": "email" },
+          "displayName": { "type": ["string", "null"] },
+          "provider": { "type": "string", "enum": ["resend", "gmail"] },
+          "dailySendCap": { "type": "integer" },
+          "skipOutboundScan": { "type": "boolean" },
+          "createdAt": { "type": "integer" },
+          "expiresAt": { "type": ["integer", "null"] },
+          "isFrozen": { "type": "boolean" },
+          "sendsThisMonth": { "type": "integer" }
+        }
+      },
+      "AccountUsage": {
+        "type": "object",
+        "required": [
+          "sendsToday",
+          "sendsThisMonth",
+          "receivesToday",
+          "receivesThisMonth"
+        ],
+        "properties": {
+          "sendsToday": { "type": "integer" },
+          "sendsThisMonth": { "type": "integer" },
+          "receivesToday": { "type": "integer" },
+          "receivesThisMonth": { "type": "integer" }
+        }
+      },
+      "AttachmentInput": {
+        "type": "object",
+        "required": ["filename", "contentType", "content"],
+        "properties": {
+          "filename": { "type": "string" },
+          "contentType": { "type": "string" },
+          "content": {
+            "type": "string",
+            "description": "Base64-encoded file content (max 10MB total per message, max 10 attachments)."
+          }
+        }
+      },
+      "SendMessageRequest": {
+        "type": "object",
+        "required": ["to", "subject"],
+        "properties": {
+          "to": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 10,
+            "items": { "type": "string", "format": "email" }
+          },
+          "cc": {
+            "type": "array",
+            "items": { "type": "string", "format": "email" }
+          },
+          "bcc": {
+            "type": "array",
+            "items": { "type": "string", "format": "email" }
+          },
+          "subject": { "type": "string" },
+          "text": { "type": "string" },
+          "html": { "type": "string" },
+          "inReplyTo": { "type": "string" },
+          "references": { "type": "string" },
+          "attachments": {
+            "type": "array",
+            "maxItems": 10,
+            "items": { "$ref": "#/components/schemas/AttachmentInput" }
+          }
+        }
+      },
+      "SentMessage": {
+        "type": "object",
+        "required": ["id", "from", "to", "subject", "status", "timestamp"],
+        "properties": {
+          "id": { "type": "string" },
+          "from": { "type": "string", "format": "email" },
+          "to": {
+            "type": "array",
+            "items": { "type": "string", "format": "email" }
+          },
+          "subject": { "type": "string" },
+          "status": { "type": "string", "enum": ["sent"] },
+          "timestamp": { "type": "integer" }
+        }
+      },
+      "TrialVerificationBlockInfo": {
+        "type": "object",
+        "required": ["reason", "mailbox", "message", "unlockUrl", "nextStep"],
+        "properties": {
+          "reason": { "type": "string", "const": "trial_verification" },
+          "mailbox": { "type": "string", "format": "email" },
+          "message": { "type": "string" },
+          "unlockUrl": { "type": "string", "format": "uri" },
+          "nextStep": { "type": "string" }
+        }
+      },
+      "MessageSummary": {
+        "type": "object",
+        "required": [
+          "id",
+          "from",
+          "to",
+          "subject",
+          "direction",
+          "status",
+          "timestamp"
+        ],
+        "properties": {
+          "id": { "type": "string" },
+          "from": { "type": "string" },
+          "to": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "subject": { "type": "string" },
+          "direction": { "type": "string", "enum": ["inbound", "outbound"] },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "sent",
+              "delivered",
+              "failed",
+              "received",
+              "spam",
+              "blocked"
+            ]
+          },
+          "timestamp": { "type": "integer" },
+          "blocked": {
+            "$ref": "#/components/schemas/TrialVerificationBlockInfo"
+          }
+        }
+      },
+      "AttachmentMeta": {
+        "type": "object",
+        "required": ["id", "filename", "contentType", "size"],
+        "properties": {
+          "id": { "type": "string" },
+          "filename": { "type": "string" },
+          "contentType": { "type": "string" },
+          "size": { "type": "integer" }
+        }
+      },
+      "MessageDetail": {
+        "type": "object",
+        "required": [
+          "id",
+          "from",
+          "to",
+          "cc",
+          "bcc",
+          "subject",
+          "bodyText",
+          "bodyHtml",
+          "direction",
+          "status",
+          "timestamp",
+          "inReplyTo",
+          "references",
+          "attachments"
+        ],
+        "properties": {
+          "id": { "type": "string" },
+          "from": { "type": "string" },
+          "to": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "cc": {
+            "type": ["array", "null"],
+            "items": { "type": "string" }
+          },
+          "bcc": {
+            "type": ["array", "null"],
+            "items": { "type": "string" }
+          },
+          "subject": { "type": "string" },
+          "bodyText": { "type": ["string", "null"] },
+          "bodyHtml": { "type": ["string", "null"] },
+          "direction": { "type": "string", "enum": ["inbound", "outbound"] },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "sent",
+              "delivered",
+              "failed",
+              "received",
+              "spam",
+              "blocked"
+            ]
+          },
+          "timestamp": { "type": "integer" },
+          "inReplyTo": { "type": ["string", "null"] },
+          "references": { "type": ["string", "null"] },
+          "blocked": {
+            "$ref": "#/components/schemas/TrialVerificationBlockInfo"
+          },
+          "attachments": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/AttachmentMeta" }
+          }
+        }
+      },
+      "AttachmentDownload": {
+        "type": "object",
+        "required": ["id", "filename", "contentType", "size", "url"],
+        "properties": {
+          "id": { "type": "string" },
+          "filename": { "type": "string" },
+          "contentType": { "type": "string" },
+          "size": { "type": "integer" },
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "description": "Signed download URL valid for 1 hour."
+          }
+        }
+      },
+      "CreatedApiKey": {
+        "type": "object",
+        "required": [
+          "id",
+          "key",
+          "prefix",
+          "name",
+          "scope",
+          "accountId",
+          "createdAt"
+        ],
+        "properties": {
+          "id": { "type": "string" },
+          "key": {
+            "type": "string",
+            "description": "Plaintext API key starting with `am_`. Shown only once."
+          },
+          "prefix": { "type": "string" },
+          "name": { "type": "string" },
+          "scope": { "type": "string", "enum": ["read_write", "read"] },
+          "accountId": { "type": ["string", "null"] },
+          "createdAt": { "type": "integer" }
+        }
+      },
+      "ApiKeySummary": {
+        "type": "object",
+        "required": [
+          "id",
+          "prefix",
+          "name",
+          "scope",
+          "accountId",
+          "accountAddress",
+          "createdAt"
+        ],
+        "properties": {
+          "id": { "type": "string" },
+          "prefix": { "type": "string" },
+          "name": { "type": "string" },
+          "scope": { "type": "string", "enum": ["read_write", "read"] },
+          "accountId": { "type": ["string", "null"] },
+          "accountAddress": { "type": ["string", "null"] },
+          "createdAt": { "type": "integer" },
+          "lastUsedAt": { "type": ["integer", "null"] }
+        }
+      },
+      "CreateWebhookRequest": {
+        "type": "object",
+        "required": ["url"],
+        "properties": {
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "description": "Public HTTPS endpoint URL."
+          },
+          "secret": {
+            "type": "string",
+            "minLength": 16,
+            "description": "Optional custom HMAC signing secret (auto-generated if omitted)."
+          }
+        }
+      },
+      "CreatedWebhook": {
+        "type": "object",
+        "required": ["id", "url", "secret", "active"],
+        "properties": {
+          "id": { "type": "string" },
+          "url": { "type": "string", "format": "uri" },
+          "secret": { "type": "string" },
+          "active": { "type": "boolean" }
+        }
+      },
+      "Webhook": {
+        "type": "object",
+        "required": ["id", "url", "active", "createdAt"],
+        "properties": {
+          "id": { "type": "string" },
+          "url": { "type": "string", "format": "uri" },
+          "active": { "type": "boolean" },
+          "createdAt": { "type": "integer" }
+        }
+      },
+      "DomainDnsRecord": {
+        "type": "object",
+        "required": ["record", "name", "type", "value"],
+        "properties": {
+          "record": { "type": "string", "example": "DKIM" },
+          "name": { "type": "string" },
+          "type": { "type": "string", "example": "TXT" },
+          "value": { "type": "string" },
+          "ttl": { "type": "string" },
+          "status": { "type": "string" },
+          "priority": { "type": "integer" }
+        }
+      },
+      "CustomDomain": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "status",
+          "verified",
+          "records",
+          "createdAt",
+          "verifiedAt",
+          "expiresAt",
+          "isFrozen"
+        ],
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": "string" },
+          "status": { "type": "string" },
+          "verified": { "type": "boolean" },
+          "records": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/DomainDnsRecord" }
+          },
+          "createdAt": { "type": "integer" },
+          "verifiedAt": { "type": ["integer", "null"] },
+          "expiresAt": { "type": ["integer", "null"] },
+          "isFrozen": { "type": "boolean" }
+        }
+      },
+      "BillingBalance": {
+        "type": "object",
+        "required": ["balance", "admin", "trialUsed"],
+        "properties": {
+          "balance": { "type": "number" },
+          "admin": { "type": "boolean" },
+          "trialUsed": { "type": "boolean" }
+        }
+      },
+      "EmailReceivedWebhookEvent": {
+        "type": "object",
+        "required": ["event", "data", "timestamp"],
+        "properties": {
+          "event": { "type": "string", "const": "email.received" },
+          "timestamp": { "type": "integer" },
+          "data": {
+            "type": "object",
+            "required": [
+              "id",
+              "account_id",
+              "account_address",
+              "from",
+              "to",
+              "subject",
+              "text",
+              "html",
+              "attachments"
+            ],
+            "properties": {
+              "id": { "type": "string" },
+              "account_id": { "type": "string" },
+              "account_address": { "type": "string", "format": "email" },
+              "from": { "type": "string" },
+              "to": { "type": "array", "items": { "type": "string" } },
+              "cc": { "type": "array", "items": { "type": "string" } },
+              "subject": { "type": "string" },
+              "text": { "type": "string" },
+              "html": { "type": "string" },
+              "messageId": { "type": "string" },
+              "inReplyTo": { "type": "string" },
+              "references": { "type": "string" },
+              "attachments": {
+                "type": "array",
+                "items": { "$ref": "#/components/schemas/AttachmentMeta" }
+              }
+            }
+          }
+        }
+      },
+      "EmailBlockedWebhookEvent": {
+        "type": "object",
+        "required": ["event", "data", "timestamp"],
+        "properties": {
+          "event": { "type": "string", "const": "email.blocked" },
+          "timestamp": { "type": "integer" },
+          "data": {
+            "type": "object",
+            "required": [
+              "id",
+              "account_id",
+              "account_address",
+              "reason",
+              "mailbox",
+              "message",
+              "unlockUrl",
+              "nextStep"
+            ],
+            "properties": {
+              "id": { "type": "string" },
+              "account_id": { "type": "string" },
+              "account_address": { "type": "string", "format": "email" },
+              "reason": { "type": "string", "const": "trial_verification" },
+              "mailbox": { "type": "string", "format": "email" },
+              "message": { "type": "string" },
+              "unlockUrl": { "type": "string", "format": "uri" },
+              "nextStep": { "type": "string" }
+            }
+          }
+        }
+      }
+    }
+  }
+}
