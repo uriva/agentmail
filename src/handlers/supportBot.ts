@@ -1,5 +1,5 @@
 import { db } from "../db.ts";
-import { generateSupportPrompt } from "../planData.ts";
+import { generateSupportPrompt, isPayingOrg } from "../planData.ts";
 import {
   hmacSha256Hex,
   markWebhookEventSeen,
@@ -130,6 +130,91 @@ export const handleSupportPrompt = async (req: Request): Promise<Response> => {
   });
 };
 
+type LookupOrg = {
+  readonly id: string;
+  readonly name: string;
+  readonly balance?: number;
+  readonly trialUsed?: boolean;
+  readonly admin?: boolean;
+  readonly processedCheckoutSessions?: unknown;
+  readonly domains?: readonly {
+    readonly id: string;
+    readonly name: string;
+    readonly status: string;
+    readonly isFrozen?: boolean;
+    readonly expiresAt?: number;
+  }[];
+  readonly accounts?: readonly {
+    readonly id: string;
+    readonly address: string;
+    readonly displayName?: string;
+    readonly isFrozen?: boolean;
+    readonly sendsThisMonth?: number;
+    readonly expiresAt?: number;
+    readonly webhooks?: readonly { readonly active: boolean }[];
+    readonly messages?: readonly { readonly status: string }[];
+  }[];
+};
+
+const formatCustomDomains = (domains: LookupOrg["domains"]) =>
+  (domains ?? []).map((domain) => ({
+    id: domain.id,
+    name: domain.name,
+    status: domain.status,
+    isFrozen: Boolean(domain.isFrozen),
+    expiresAt: domain.expiresAt
+      ? new Date(domain.expiresAt).toISOString()
+      : null,
+  }));
+
+const formatLookupUserResponse = ({
+  email,
+  phoneVerified,
+  org,
+}: {
+  readonly email: string;
+  readonly phoneVerified?: boolean;
+  readonly org?: LookupOrg;
+}) => {
+  const mailboxes = (org?.accounts ?? []).map((acc) => ({
+    id: acc.id,
+    address: acc.address,
+    displayName: acc.displayName ?? "",
+    isFrozen: Boolean(acc.isFrozen),
+    sendsThisMonth: acc.sendsThisMonth ?? 0,
+    expiresAt: acc.expiresAt ? new Date(acc.expiresAt).toISOString() : null,
+    activeWebhooksCount: (acc.webhooks ?? []).filter((w) => w.active).length,
+    blockedOtpCount: (acc.messages ?? []).filter((m) => m.status === "blocked")
+      .length,
+  }));
+  const customDomains = formatCustomDomains(org?.domains);
+  const blockedOtpCount = mailboxes.reduce(
+    (sum, box) => sum + box.blockedOtpCount,
+    0,
+  );
+  const isPaying = org ? isPayingOrg(org) : false;
+
+  return {
+    found: true,
+    email,
+    ...(phoneVerified === undefined ? {} : { phoneVerified }),
+    isPaying,
+    blockedOtpCount,
+    customDomains,
+    organization: org
+      ? {
+        id: org.id,
+        name: org.name,
+        balanceDollars: org.balance ?? 0,
+        trialUsed: Boolean(org.trialUsed),
+        isAdmin: Boolean(org.admin),
+        isPaying,
+      }
+      : null,
+    mailboxes,
+  };
+};
+
 export const handleLookupUser = async (req: Request): Promise<Response> => {
   const body = await parseBody(req);
   if (!await verifySupportBotSignature(body)) {
@@ -162,7 +247,14 @@ export const handleLookupUser = async (req: Request): Promise<Response> => {
       organizations: {
         accounts: {
           webhooks: {},
+          messages: {
+            $: {
+              where: { status: "blocked" },
+              fields: ["status"],
+            },
+          },
         },
+        domains: {},
         billingUser: {},
         members: {},
       },
@@ -176,7 +268,16 @@ export const handleLookupUser = async (req: Request): Promise<Response> => {
         $: { where: { "members.email": email } },
         billingUser: {},
         members: {},
-        accounts: { webhooks: {} },
+        domains: {},
+        accounts: {
+          webhooks: {},
+          messages: {
+            $: {
+              where: { status: "blocked" },
+              fields: ["status"],
+            },
+          },
+        },
       },
     });
     const org = organizations[0];
@@ -186,55 +287,16 @@ export const handleLookupUser = async (req: Request): Promise<Response> => {
         message: `No user or organization found for ${email}`,
       });
     }
-    return Response.json({
-      found: true,
-      email,
-      organization: {
-        id: org.id,
-        name: org.name,
-        balanceDollars: org.balance ?? 0,
-        trialUsed: Boolean(org.trialUsed),
-        isAdmin: Boolean(org.admin),
-      },
-      mailboxes: (org.accounts ?? []).map((acc) => ({
-        id: acc.id,
-        address: acc.address,
-        displayName: acc.displayName ?? "",
-        isFrozen: Boolean(acc.isFrozen),
-        sendsThisMonth: acc.sendsThisMonth ?? 0,
-        expiresAt: acc.expiresAt ? new Date(acc.expiresAt).toISOString() : null,
-        activeWebhooksCount: (acc.webhooks ?? []).filter((w) =>
-          w.active
-        ).length,
-      })),
-    });
+    return Response.json(formatLookupUserResponse({ email, org }));
   }
 
-  const org = user.organizations?.[0];
-
-  return Response.json({
-    found: true,
-    email,
-    phoneVerified: Boolean(user.phoneVerified),
-    organization: org
-      ? {
-        id: org.id,
-        name: org.name,
-        balanceDollars: org.balance ?? 0,
-        trialUsed: Boolean(org.trialUsed),
-        isAdmin: Boolean(org.admin),
-      }
-      : null,
-    mailboxes: (org?.accounts ?? []).map((acc) => ({
-      id: acc.id,
-      address: acc.address,
-      displayName: acc.displayName ?? "",
-      isFrozen: Boolean(acc.isFrozen),
-      sendsThisMonth: acc.sendsThisMonth ?? 0,
-      expiresAt: acc.expiresAt ? new Date(acc.expiresAt).toISOString() : null,
-      activeWebhooksCount: (acc.webhooks ?? []).filter((w) => w.active).length,
-    })),
-  });
+  return Response.json(
+    formatLookupUserResponse({
+      email,
+      phoneVerified: Boolean(user.phoneVerified),
+      org: user.organizations?.[0],
+    }),
+  );
 };
 
 export const handleLookupMailbox = async (req: Request): Promise<Response> => {
@@ -309,6 +371,7 @@ export const handleLookupMailbox = async (req: Request): Promise<Response> => {
         name: org.name,
         balanceDollars: org.balance ?? 0,
         trialUsed: Boolean(org.trialUsed),
+        isPaying: isPayingOrg(org),
       }
       : null,
     webhooks: (account.webhooks ?? []).map((w) => ({
