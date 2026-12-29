@@ -1,6 +1,7 @@
 # AgentMail (`theagentmail.net`)
 
 [![mcptry](https://mcptry.com/badge/net.theagentmail/agentmail)](https://mcptry.com/servers/net.theagentmail/agentmail)
+[![AgentMail MCP connector](https://glama.ai/mcp/connectors/net.theagentmail/agentmail/badges/score.svg)](https://glama.ai/mcp/connectors/net.theagentmail/agentmail)
 
 Open-source (MIT) email infrastructure for AI agents. Give every agent its own
 `@theagentmail.net` (or verified custom domain) mailbox with sending, receiving,
@@ -14,6 +15,10 @@ Cloudflare Workers.
   (`hermes plugins install theagentmail`)
 - **Remote MCP Server**: `https://api.theagentmail.net/mcp` (Streamable HTTP,
   zero local setup)
+- **Glama MCP Connector**:
+  [glama.ai/mcp/connectors/net.theagentmail/agentmail](https://glama.ai/mcp/connectors/net.theagentmail/agentmail)
+  (browse tools, check quality score, or test online via
+  [MCP Inspector](https://glama.ai/mcp/inspector))
 - **API Docs**: [https://theagentmail.net/docs](https://theagentmail.net/docs)
 - **OpenAPI 3.1 Spec**:
   [https://theagentmail.net/openapi.json](https://theagentmail.net/openapi.json)
