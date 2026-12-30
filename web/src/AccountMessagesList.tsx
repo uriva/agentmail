@@ -1,7 +1,14 @@
 import { useEffect, useState } from "preact/hooks";
 import { CodeBlock } from "./CodeBlock.tsx";
 import { useInfiniteQuery } from "./db.ts";
-import { buildTestEmailMailto, checkMessagesCurl } from "./onboardingUx.ts";
+import {
+  buildTestEmailMailto,
+  checkMessagesCurl,
+  formatSelfTestEmailStatus,
+  idleSelfTestEmailState,
+  selfTestEmailButtonLabel,
+} from "./onboardingUx.ts";
+import type { SelfTestEmailState } from "./onboardingUx.ts";
 import { getPosthog } from "./posthog.ts";
 import { buildEmailIframeSrcDoc, hasRemoteImages } from "./sanitizeHtml.ts";
 
@@ -38,6 +45,8 @@ export const AccountMessagesList = ({
   onTopup,
   topupLoading,
   onSendEmail,
+  onSendSelfTest,
+  selfTestState,
 }: {
   accountId: string;
   accountAddress: string;
@@ -46,6 +55,8 @@ export const AccountMessagesList = ({
   onTopup?: () => void;
   topupLoading?: boolean;
   onSendEmail?: () => void;
+  onSendSelfTest?: () => void;
+  selfTestState?: SelfTestEmailState;
 }) => {
   const [expandedMessageId, setExpandedMessageId] = useState<string | null>(
     null,
@@ -145,6 +156,11 @@ export const AccountMessagesList = ({
 
   const messages = data?.messages || [];
   const hasBlockedMessage = messages.some((m) => m.status === "blocked");
+  const effectiveSelfTestState = selfTestState ?? idleSelfTestEmailState;
+  const selfTestStatusMessage = formatSelfTestEmailStatus(
+    effectiveSelfTestState,
+  );
+  const isSendingSelfTest = effectiveSelfTestState.status === "sending";
 
   return (
     <div class="mt-2 p-4 bg-slate-900/50 border border-slate-700 rounded-lg space-y-2">
@@ -170,13 +186,24 @@ export const AccountMessagesList = ({
         ? (
           <div class="py-4 space-y-3">
             <p class="text-slate-400 text-sm text-center">
-              No messages yet. Send a normal email to this address, then keep
-              Messages open to watch it arrive.
+              No messages yet. Click Send test email here to test delivery right
+              away, or send a normal email to this address — keep Messages open
+              to watch it arrive.
             </p>
             <div class="flex items-center justify-center gap-2 flex-wrap">
               <code class="bg-slate-950/60 text-slate-300 px-3 py-2 rounded font-mono text-xs break-all">
                 {accountAddress}
               </code>
+              {onSendSelfTest && (
+                <button
+                  type="button"
+                  onClick={onSendSelfTest}
+                  disabled={isSendingSelfTest}
+                  class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-700 disabled:text-slate-400 text-white text-xs font-medium rounded transition-colors flex-shrink-0"
+                >
+                  {selfTestEmailButtonLabel(effectiveSelfTestState.status)}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={handleCopyAddress}
@@ -195,12 +222,23 @@ export const AccountMessagesList = ({
                 <button
                   type="button"
                   onClick={onSendEmail}
-                  class="px-2.5 py-1.5 bg-emerald-700 hover:bg-emerald-600 text-white text-xs rounded transition-colors flex-shrink-0"
+                  class="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 text-xs rounded transition-colors flex-shrink-0"
                 >
                   Send from this inbox
                 </button>
               )}
             </div>
+            {selfTestStatusMessage && (
+              <p
+                class={`text-xs text-center ${
+                  effectiveSelfTestState.status === "error"
+                    ? "text-red-400"
+                    : "text-emerald-300"
+                }`}
+              >
+                {selfTestStatusMessage}
+              </p>
+            )}
             <div class="max-w-xl mx-auto pt-1 space-y-1.5">
               <div class="text-xs text-slate-500">
                 Or run Copy test curl in API Key above, or poll your inbox via

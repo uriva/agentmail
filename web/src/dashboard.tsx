@@ -19,11 +19,21 @@ import { CustomDomainsSection } from "./CustomDomainsSection.tsx";
 import { ConnectInboxPanel } from "./ConnectInboxPanel.tsx";
 import {
   buildApiKeyCurl,
+  buildSelfTestEmailPayload,
   buildTestEmailMailto,
   defaultOrgName,
+  formatSelfTestEmailStatus,
+  idleSelfTestEmailState,
+  selfTestEmailButtonLabel,
   shouldAutoCreateDefaultOrg,
+  shouldExpandConnectInboxPanel,
   suggestMailboxLocalPart,
   testEmailSubject,
+} from "./onboardingUx.ts";
+import type {
+  SelfTestEmailSource,
+  SelfTestEmailState,
+  SendEmailPayload,
 } from "./onboardingUx.ts";
 import { PhoneVerification } from "./PhoneVerification.tsx";
 import { getPosthog } from "./posthog.ts";
@@ -44,6 +54,50 @@ const apiHeaders = (userToken: string, orgId: string) => ({
   Authorization: `Bearer ${userToken}`,
   "X-Org-Id": orgId,
 });
+
+type SendAccountMessageResult =
+  | { readonly ok: true }
+  | { readonly ok: false; readonly error: string; readonly code: string };
+
+const sendAccountMessage = async ({
+  accountId,
+  userToken,
+  orgId,
+  payload,
+}: {
+  readonly accountId: string;
+  readonly userToken: string;
+  readonly orgId: string;
+  readonly payload: SendEmailPayload;
+}): Promise<SendAccountMessageResult> => {
+  try {
+    const res = await fetch(
+      `${API_BASE}/v1/accounts/${accountId}/messages`,
+      {
+        method: "POST",
+        headers: apiHeaders(userToken, orgId),
+        body: JSON.stringify(payload),
+      },
+    );
+    if (res.ok) return { ok: true };
+    const body = await res.json().catch(() => ({}));
+    return {
+      ok: false,
+      error: typeof body.error === "string" && body.error
+        ? body.error
+        : "Failed to send message",
+      code: typeof body.code === "string" && body.code
+        ? body.code
+        : `HTTP_${res.status}`,
+    };
+  } catch (e: unknown) {
+    return {
+      ok: false,
+      error: e instanceof Error ? e.message : "Network error",
+      code: "NETWORK_ERROR",
+    };
+  }
+};
 
 const requestTopupCheckoutUrl = async (userToken: string, orgId: string) => {
   const res = await fetch(`${API_BASE}/v1/billing/checkout`, {
@@ -915,6 +969,10 @@ const AccountsList = ({
     Record<string, string>
   >({});
   const [messagesFor, setMessagesFor] = useState<string | null>(null);
+  const [selfTestByAccount, setSelfTestByAccount] = useState<
+    Record<string, SelfTestEmailState>
+  >({});
+  const sendingSelfTestRef = useRef<Set<string>>(new Set());
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [topupLoading, setTopupLoading] = useState(false);
@@ -982,6 +1040,54 @@ const AccountsList = ({
         source: "ready_panel",
       });
     });
+  };
+
+  const handleSendSelfTestEmail = async ({
+    accountId,
+    address,
+    source,
+  }: {
+    readonly accountId: string;
+    readonly address: string;
+    readonly source: SelfTestEmailSource;
+  }) => {
+    if (sendingSelfTestRef.current.has(accountId)) return;
+    sendingSelfTestRef.current.add(accountId);
+    captureDashboardEvent("self_test_email_clicked", {
+      org_id: orgId,
+      mailbox_id: accountId,
+      source,
+    });
+    setSelfTestByAccount((prev) => ({
+      ...prev,
+      [accountId]: { status: "sending" },
+    }));
+    const result = await sendAccountMessage({
+      accountId,
+      userToken,
+      orgId,
+      payload: buildSelfTestEmailPayload(address),
+    });
+    sendingSelfTestRef.current.delete(accountId);
+    if (result.ok) {
+      setSelfTestByAccount((prev) => ({
+        ...prev,
+        [accountId]: { status: "sent" },
+      }));
+      setMessagesFor(accountId);
+      setUsageRefreshKey((k) => k + 1);
+      return;
+    }
+    captureDashboardEvent("self_test_email_failed", {
+      org_id: orgId,
+      mailbox_id: accountId,
+      source,
+      reason: result.code,
+    });
+    setSelfTestByAccount((prev) => ({
+      ...prev,
+      [accountId]: { status: "error", message: result.error },
+    }));
   };
 
   const handleDeleteAccount = async (accountId: string) => {
@@ -1304,6 +1410,14 @@ const AccountsList = ({
             const isOverMonthlyReceive = !isAdmin &&
               receivesThisMonth >= maxReceivesMonth;
             const blockedCount = blockedCountByAccount[account.id] ?? 0;
+            const selfTestState = selfTestByAccount[account.id] ??
+              idleSelfTestEmailState;
+            const selfTestStatusMessage = formatSelfTestEmailStatus(
+              selfTestState,
+            );
+            const canSendFromAccount = !account.isFrozen &&
+              !isOverDailySend &&
+              !isOverMonthlySend;
 
             return (
               <div key={account.id}>
@@ -1525,12 +1639,26 @@ const AccountsList = ({
                         <button
                           type="button"
                           onClick={() =>
+                            handleSendSelfTestEmail({
+                              accountId: account.id,
+                              address: account.address,
+                              source: "ready_panel",
+                            })}
+                          disabled={!canSendFromAccount ||
+                            selfTestState.status === "sending"}
+                          class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-700 disabled:text-slate-400 text-white text-xs font-medium rounded transition-colors flex-shrink-0"
+                        >
+                          {selfTestEmailButtonLabel(selfTestState.status)}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
                             handleCopyAccountAddress({
                               accountId: account.id,
                               address: account.address,
                               source: "ready_panel",
                             })}
-                          class="px-2.5 py-1.5 bg-emerald-700 hover:bg-emerald-600 text-white text-xs rounded transition-colors flex-shrink-0"
+                          class="px-2.5 py-1.5 bg-slate-700 hover:bg-slate-600 text-white text-xs rounded transition-colors flex-shrink-0"
                         >
                           {copiedAddressFor === `${account.id}:ready_panel`
                             ? "Copied"
@@ -1545,9 +1673,20 @@ const AccountsList = ({
                           Open in mail app
                         </a>
                       </div>
+                      {selfTestStatusMessage && (
+                        <p
+                          class={`text-xs ${
+                            selfTestState.status === "error"
+                              ? "text-red-400"
+                              : "text-emerald-300"
+                          }`}
+                        >
+                          {selfTestStatusMessage}
+                        </p>
+                      )}
                       <p class="text-xs text-slate-300">
-                        Send a normal email to this address, then open Messages
-                        to watch it arrive.
+                        Click Send test email here or send a normal email to
+                        this address — messages appear live in Messages below.
                       </p>
                     </div>
                   )}
@@ -1578,7 +1717,10 @@ const AccountsList = ({
                       address={account.address}
                       orgId={orgId}
                       liveApiKey={liveKeysByAccount[account.id]}
-                      defaultExpanded={newlyCreatedAddress === account.address}
+                      defaultExpanded={shouldExpandConnectInboxPanel({
+                        isNewlyCreated: newlyCreatedAddress === account.address,
+                        isApiKeyPanelOpen: apiKeyPanel.openFor === account.id,
+                      })}
                       isPaid={isPaid}
                       isAdmin={isAdmin}
                       onTopup={isAdmin ? undefined : () =>
@@ -1635,9 +1777,18 @@ const AccountsList = ({
                         account.id,
                       )}
                     topupLoading={topupLoading}
-                    onSendEmail={isOverDailySend || isOverMonthlySend
-                      ? undefined
-                      : () => setSendingFor(account.id)}
+                    onSendEmail={canSendFromAccount
+                      ? () => setSendingFor(account.id)
+                      : undefined}
+                    onSendSelfTest={canSendFromAccount
+                      ? () =>
+                        handleSendSelfTestEmail({
+                          accountId: account.id,
+                          address: account.address,
+                          source: "empty_messages",
+                        })
+                      : undefined}
+                    selfTestState={selfTestState}
                   />
                 )}
               </div>
@@ -2151,37 +2302,30 @@ const SendMessageForm = ({
     if (!to.trim() || !subject.trim()) return;
     setSending(true);
     setSendError(null);
-    try {
-      const res = await fetch(
-        `${API_BASE}/v1/accounts/${accountId}/messages`,
-        {
-          method: "POST",
-          headers: apiHeaders(userToken, orgId),
-          body: JSON.stringify({
-            to: to
-              .split(",")
-              .map((s: string) => s.trim())
-              .filter(Boolean),
-            subject: subject.trim(),
-            text: body,
-          }),
-        },
-      );
-      if (!res.ok) {
-        const err = await res.json();
-        throw new Error(err.error || "Failed to send message");
-      }
-      setSent(true);
-      onSent?.();
-      setTimeout(() => {
-        setSent(false);
-        onDone();
-      }, 2000);
-    } catch (e: unknown) {
-      setSendError(e instanceof Error ? e.message : "Unknown error");
-    } finally {
-      setSending(false);
+    const result = await sendAccountMessage({
+      accountId,
+      userToken,
+      orgId,
+      payload: {
+        to: to
+          .split(",")
+          .map((s: string) => s.trim())
+          .filter(Boolean),
+        subject: subject.trim(),
+        text: body,
+      },
+    });
+    setSending(false);
+    if (!result.ok) {
+      setSendError(result.error);
+      return;
     }
+    setSent(true);
+    onSent?.();
+    setTimeout(() => {
+      setSent(false);
+      onDone();
+    }, 2000);
   };
 
   if (sent) {

@@ -1,5 +1,6 @@
 import { assert, assertEquals } from "@std/assert";
 import { highCostSmsRegionError } from "../src/handlers/phoneVerification.ts";
+import { isLikelyVerificationEmail } from "../src/services/emailGuard.ts";
 import {
   defaultEmailDomain,
   validateMailboxDraft,
@@ -7,13 +8,19 @@ import {
 import { isHighCostSmsRegionError } from "../web/src/PhoneVerification.tsx";
 import {
   buildApiKeyCurl,
+  buildSelfTestEmailPayload,
   buildTestEmailMailto,
   checkMessagesCurl,
   defaultOrgName,
+  formatSelfTestEmailStatus,
+  idleSelfTestEmailState,
   phonePrefixHint,
   sanitizeNextPath,
+  selfTestEmailButtonLabel,
+  selfTestEmailSentMessage,
   shouldAutoCapturePageview,
   shouldAutoCreateDefaultOrg,
+  shouldExpandConnectInboxPanel,
   suggestMailboxLocalPart,
   testEmailBody,
   testEmailSubject,
@@ -300,4 +307,70 @@ Deno.test("isHighCostSmsRegionError matches API code and region-block messages",
     false,
   );
   assertEquals(isHighCostSmsRegionError({}), false);
+});
+
+Deno.test("buildSelfTestEmailPayload builds a clean non-verification loopback email", () => {
+  const payload = buildSelfTestEmailPayload("  agent-1@theagentmail.net  ");
+  assertEquals(payload, {
+    to: ["agent-1@theagentmail.net"],
+    subject: testEmailSubject,
+    text: testEmailBody,
+  });
+  assertEquals(
+    isLikelyVerificationEmail({
+      subject: payload.subject,
+      text: payload.text,
+    }),
+    false,
+  );
+});
+
+Deno.test("self-test email labels, status messages, and ConnectInboxPanel expansion state", () => {
+  assertEquals(selfTestEmailButtonLabel("idle"), "Send test email here");
+  assertEquals(selfTestEmailButtonLabel("sending"), "Sending...");
+  assertEquals(selfTestEmailButtonLabel("sent"), "Send test email here");
+  assertEquals(selfTestEmailButtonLabel("error"), "Send test email here");
+
+  assertEquals(formatSelfTestEmailStatus(idleSelfTestEmailState), null);
+  assertEquals(formatSelfTestEmailStatus({ status: "sending" }), null);
+  assertEquals(
+    formatSelfTestEmailStatus({ status: "sent" }),
+    selfTestEmailSentMessage,
+  );
+  assertEquals(
+    formatSelfTestEmailStatus({
+      status: "error",
+      message: "Daily send limit reached",
+    }),
+    "Daily send limit reached",
+  );
+
+  assertEquals(
+    shouldExpandConnectInboxPanel({
+      isNewlyCreated: true,
+      isApiKeyPanelOpen: true,
+    }),
+    false,
+  );
+  assertEquals(
+    shouldExpandConnectInboxPanel({
+      isNewlyCreated: true,
+      isApiKeyPanelOpen: false,
+    }),
+    true,
+  );
+  assertEquals(
+    shouldExpandConnectInboxPanel({
+      isNewlyCreated: false,
+      isApiKeyPanelOpen: false,
+    }),
+    false,
+  );
+  assertEquals(
+    shouldExpandConnectInboxPanel({
+      isNewlyCreated: false,
+      isApiKeyPanelOpen: true,
+    }),
+    false,
+  );
 });
