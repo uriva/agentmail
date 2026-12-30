@@ -200,9 +200,11 @@ Deno.test("Dashboard handle-receive regression: AccountsList avoids joining mess
   assert(dashboardCode.includes("Your inbox is ready"));
   assert(dashboardCode.includes("navigator.clipboard.writeText(address)"));
   assert(dashboardCode.includes('"Copied"'));
+  assert(!dashboardCode.includes("then open Messages"));
+  assert(dashboardCode.includes("shouldExpandConnectInboxPanel"));
   assert(
     dashboardCode.replace(/\s+/g, " ").includes(
-      "Send a normal email to this address, then open Messages to watch it arrive.",
+      "Click Send test email here or send a normal email to this address — messages appear live in Messages below.",
     ),
   );
 
@@ -210,9 +212,10 @@ Deno.test("Dashboard handle-receive regression: AccountsList avoids joining mess
     "web/src/AccountMessagesList.tsx",
   );
   assert(messagesListCode.includes("fields:"));
+  assert(messagesListCode.includes("selfTestEmailButtonLabel"));
   assert(
     messagesListCode.replace(/\s+/g, " ").includes(
-      "Send a normal email to this address, then keep Messages open to watch it arrive.",
+      "Click Send test email here to test delivery right away, or send a normal email to this address — keep Messages open to watch it arrive.",
     ),
   );
   assert(

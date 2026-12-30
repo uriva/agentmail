@@ -2,6 +2,7 @@ import { useState } from "preact/hooks";
 import {
   apiBaseUrl,
   buildApiKeyCurl,
+  buildSelfTestEmailPayload,
   testEmailBody,
   testEmailSubject,
 } from "./onboardingUx.ts";
@@ -135,13 +136,7 @@ const buildCurlSendSnippet = ({ address, apiKey }: SnippetInput): string =>
   apiKey
     ? buildApiKeyCurl({ apiKey, address, scope: "read_write" })
     : `curl -X POST ${apiBaseUrl}/v1/messages -H "Authorization: Bearer ${fallbackApiKeyVar}" -H 'Content-Type: application/json' -d ${
-      shellSingleQuote(
-        JSON.stringify({
-          to: [address.trim()],
-          subject: testEmailSubject,
-          text: testEmailBody,
-        }),
-      )
+      shellSingleQuote(JSON.stringify(buildSelfTestEmailPayload(address)))
     }`;
 
 const snippetBuilders: Record<

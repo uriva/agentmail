@@ -2,6 +2,25 @@ import { reservedMailboxKeywords } from "./mailboxAddress.ts";
 
 export type ApiKeyScope = "read_write" | "read";
 
+export type SendEmailPayload = {
+  readonly to: readonly string[];
+  readonly subject: string;
+  readonly text: string;
+};
+
+export type SelfTestEmailSource = "ready_panel" | "empty_messages";
+
+export type SelfTestEmailStatus = "idle" | "sending" | "sent" | "error";
+
+export type SelfTestEmailState =
+  | { readonly status: "idle" | "sending" | "sent" }
+  | { readonly status: "error"; readonly message: string };
+
+export const idleSelfTestEmailState: SelfTestEmailState = { status: "idle" };
+
+export const selfTestEmailSentMessage =
+  "Test email sent — it will appear in Messages in a few seconds.";
+
 export const apiBaseUrl = "https://api.theagentmail.net";
 
 export const resendCooldownSeconds = 30;
@@ -60,6 +79,35 @@ const suggestionAlphabet = "bcdfghjkmnpqrstvwxz23456789";
 const shellSingleQuote = (value: string): string =>
   `'${value.replaceAll("'", "'\\''")}'`;
 
+export const buildSelfTestEmailPayload = (
+  address: string,
+): SendEmailPayload => ({
+  to: [address.trim()],
+  subject: testEmailSubject,
+  text: testEmailBody,
+});
+
+export const selfTestEmailButtonLabel = (
+  status: SelfTestEmailStatus,
+): string => (status === "sending" ? "Sending..." : "Send test email here");
+
+export const formatSelfTestEmailStatus = (
+  state: SelfTestEmailState,
+): string | null =>
+  state.status === "sent"
+    ? selfTestEmailSentMessage
+    : state.status === "error"
+    ? state.message
+    : null;
+
+export const shouldExpandConnectInboxPanel = ({
+  isNewlyCreated,
+  isApiKeyPanelOpen,
+}: {
+  readonly isNewlyCreated: boolean;
+  readonly isApiKeyPanelOpen: boolean;
+}): boolean => isNewlyCreated && !isApiKeyPanelOpen;
+
 export const buildApiKeyCurl = ({
   apiKey,
   address,
@@ -74,13 +122,7 @@ export const buildApiKeyCurl = ({
   return scope === "read"
     ? `curl -H ${authHeader} ${messagesUrl}`
     : `curl -X POST ${messagesUrl} -H ${authHeader} -H 'Content-Type: application/json' -d ${
-      shellSingleQuote(
-        JSON.stringify({
-          to: [address.trim()],
-          subject: testEmailSubject,
-          text: testEmailBody,
-        }),
-      )
+      shellSingleQuote(JSON.stringify(buildSelfTestEmailPayload(address)))
     }`;
 };
 

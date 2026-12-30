@@ -225,6 +225,9 @@ Deno.test("mailbox and inbound analytics include only organization and mailbox i
     assert(
       dashboardPageSource.includes('posthog.group("organization", activeOrgId)'),
     );
+    assert(dashboardPageSource.includes('"self_test_email_clicked"'));
+    assert(dashboardPageSource.includes('"self_test_email_failed"'));
+    assert(dashboardPageSource.includes('source: "empty_messages"'));
     assert(dashboardPageSource.includes("Create your first inbox"));
     assert(
       dashboardPageSource.includes(
