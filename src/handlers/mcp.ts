@@ -10,7 +10,7 @@ import {
 } from "./domains.ts";
 import { getMessage, listMessages, sendMessage } from "./messages.ts";
 import { createWebhook, deleteWebhook, listWebhooks } from "./webhooks.ts";
-import { captureEvent, safeErrorCode } from "../services/posthog.ts";
+import { captureOrgEvent, safeErrorCode } from "../services/posthog.ts";
 
 type JsonRpcId = string | number | null;
 
@@ -723,7 +723,7 @@ const captureMcpRpcError = (
   rpcErrorCode: number,
 ): void => {
   if (!orgId) return;
-  captureEvent(orgId, "mcp_rpc_error", {
+  captureOrgEvent(orgId, "mcp_rpc_error", {
     org_id: orgId,
     scope,
     method: sanitizeIdentifier(method, "invalid_method"),
@@ -770,7 +770,7 @@ const processRpcMessage = async (
     const protocolVersion = negotiateProtocolVersion(rpc.params);
     if (orgId) {
       const clientName = sanitizeClientName(rpc.params);
-      captureEvent(orgId, "mcp_initialized", {
+      captureOrgEvent(orgId, "mcp_initialized", {
         org_id: orgId,
         scope: effectiveScope,
         protocol_version: protocolVersion,
@@ -786,7 +786,7 @@ const processRpcMessage = async (
   if (rpc.method === "tools/list") {
     const tools = buildToolList(Boolean(accountId) || !orgId, isReadOnly);
     if (orgId) {
-      captureEvent(orgId, "mcp_tools_listed", {
+      captureOrgEvent(orgId, "mcp_tools_listed", {
         org_id: orgId,
         scope: effectiveScope,
         tool_count: tools.length,
@@ -812,7 +812,7 @@ const processRpcMessage = async (
       : {};
     const pending = callToolHandler(name, args, orgId, accountId, isReadOnly);
     if (!pending) {
-      captureEvent(orgId, "mcp_tool_called", {
+      captureOrgEvent(orgId, "mcp_tool_called", {
         org_id: orgId,
         scope: effectiveScope,
         tool: sanitizeToolName(name),
@@ -824,7 +824,7 @@ const processRpcMessage = async (
     }
     const res = await pending;
     const text = await res.text();
-    captureEvent(orgId, "mcp_tool_called", {
+    captureOrgEvent(orgId, "mcp_tool_called", {
       org_id: orgId,
       scope: effectiveScope,
       tool: sanitizeToolName(name),

@@ -1,5 +1,11 @@
 import { CodeBlock } from "./CodeBlock.tsx";
 import { useAuth } from "./db.ts";
+import { captureCtaClick } from "./posthog.ts";
+
+const trackCta = captureCtaClick(
+  "guide_cta_clicked",
+  "/guides/e2e-email-testing",
+);
 
 const playwrightSnippet = `import { expect, test } from "@playwright/test";
 
@@ -201,7 +207,11 @@ export const GuideE2eTesting = () => {
           Generate a{" "}
           <span class="text-slate-200 font-medium">Read-only</span>{" "}
           account-scoped key (<code class="text-slate-200">am_...</code>) at{" "}
-          <a href={ctaHref} class="text-blue-400 hover:text-blue-300 underline">
+          <a
+            href={ctaHref}
+            onClick={() => trackCta("theagentmail.net/app", "inline")}
+            class="text-blue-400 hover:text-blue-300 underline"
+          >
             theagentmail.net/app
           </a>{" "}
           so your CI runner can read inbound emails and attachments without ever
@@ -321,6 +331,7 @@ export const GuideE2eTesting = () => {
       <div class="flex flex-wrap gap-3">
         <a
           href={ctaHref}
+          onClick={() => trackCta("Create a QA inbox →", "bottom")}
           class="px-5 py-2.5 bg-blue-600 hover:bg-blue-500 text-white font-medium rounded-lg transition-colors"
         >
           Create a QA inbox →

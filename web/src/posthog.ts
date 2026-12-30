@@ -22,3 +22,14 @@ const readyCell: Promise<PostHog | null>[] = [];
 
 export const getPosthog = (): Promise<PostHog | null> =>
   readyCell[0] ?? (readyCell[0] = initPosthog());
+
+export const captureCtaClick = (
+  event: "compare_cta_clicked" | "guide_cta_clicked",
+  path: string,
+) =>
+(label: string, location: string): void => {
+  getPosthog().then((posthog) => {
+    if (!posthog) return;
+    posthog.capture(event, { path, label, location });
+  }).catch(() => {});
+};

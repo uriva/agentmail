@@ -16,7 +16,7 @@ import {
 } from "../handlers/domains.ts";
 import { planDetails } from "../planData.ts";
 import { withKeyedLock } from "../security.ts";
-import { captureEvent } from "./posthog.ts";
+import { captureOrgEvent } from "./posthog.ts";
 import { deleteResendDomain, emailDomain, sendEmail } from "./resend.ts";
 
 const thirtyDaysMs = 30 * dayMs;
@@ -55,7 +55,7 @@ const processAccountBilling = async ({
         warningEmailSentAt: 0,
       }),
     ]);
-    captureEvent(orgId, "mailbox_renewed", {
+    captureOrgEvent(orgId, "mailbox_renewed", {
       accountId: account.id,
       remainingBalance: nextBalance,
     });
@@ -66,7 +66,7 @@ const processAccountBilling = async ({
     await db.transact([
       db.tx.accounts[account.id]!.update({ isFrozen: true }),
     ]);
-    captureEvent(orgId, "mailbox_frozen", { accountId: account.id });
+    captureOrgEvent(orgId, "mailbox_frozen", { accountId: account.id });
 
     if (billingEmail) {
       await sendEmail({
@@ -120,7 +120,7 @@ const processDomainBilling = async ({
         warningEmailSentAt: 0,
       }),
     ]);
-    captureEvent(orgId, "domain_renewed", {
+    captureOrgEvent(orgId, "domain_renewed", {
       domainId: domain.id,
       name: domain.name,
       remainingBalance: nextBalance,
@@ -132,7 +132,7 @@ const processDomainBilling = async ({
     await db.transact([
       db.tx.domains[domain.id]!.update({ isFrozen: true, frozenAt: now }),
     ]);
-    captureEvent(orgId, "domain_frozen", {
+    captureOrgEvent(orgId, "domain_frozen", {
       domainId: domain.id,
       name: domain.name,
     });
@@ -168,7 +168,7 @@ The AgentMail Team`,
       console.error("[billingCron] Failed to release Resend domain:", err)
     );
     await db.transact([db.tx.domains[domain.id]!.delete()]);
-    captureEvent(orgId, "domain_released", {
+    captureOrgEvent(orgId, "domain_released", {
       domainId: domain.id,
       name: domain.name,
     });

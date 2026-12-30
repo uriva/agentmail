@@ -12,7 +12,7 @@ import {
 } from "../security.ts";
 import { scanInboundEmail } from "../services/emailGuard.ts";
 import { notifyMessageBlocked } from "../services/blockNotifier.ts";
-import { captureEvent } from "../services/posthog.ts";
+import { captureOrgEvent } from "../services/posthog.ts";
 import { notifyQuotaExceeded } from "../services/quotaNotifier.ts";
 import {
   getTrialVerificationBlockInfo,
@@ -744,10 +744,10 @@ export const deliverInboundToAccount = async ({
   await db.transact(txOps);
 
   if (isTrialVerificationBlocked) {
-    captureEvent(orgId, "trial_verification_blocked", {
+    captureOrgEvent(orgId, "trial_verification_blocked", {
       accountId: account.id,
     });
-    captureEvent(orgId, "trial_email_blocked", {
+    captureOrgEvent(orgId, "trial_email_blocked", {
       org_id: orgId,
       mailbox_id: account.id,
     });
@@ -782,7 +782,7 @@ export const deliverInboundToAccount = async ({
     return { delivered: true };
   }
 
-  captureEvent(orgId, "email_received", {
+  captureOrgEvent(orgId, "email_received", {
     org_id: orgId,
     mailbox_id: account.id,
   });

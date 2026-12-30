@@ -1,6 +1,6 @@
 import { db } from "../db.ts";
 import { emailDomain } from "../services/resend.ts";
-import { captureEvent } from "../services/posthog.ts";
+import { captureOrgEvent } from "../services/posthog.ts";
 
 const maxMembersPerOrg = 20;
 
@@ -104,7 +104,7 @@ export const inviteMember = async (
     db.tx.organizations[orgId]!.link({ members: targetUser.id }),
   ]);
 
-  captureEvent(orgId, "member_invited", { memberId: targetUser.id });
+  captureOrgEvent(orgId, "member_invited", { memberId: targetUser.id });
 
   return Response.json({
     data: { id: targetUser.id, email, role: "admin" },
@@ -199,7 +199,7 @@ export const removeMember = async (
     db.tx.organizations[orgId]!.unlink({ members: memberId }),
   ]);
 
-  captureEvent(orgId, "member_removed", { memberId });
+  captureOrgEvent(orgId, "member_removed", { memberId });
 
   return Response.json({ data: { removed: memberId } });
 };

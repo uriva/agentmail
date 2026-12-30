@@ -1,6 +1,12 @@
 import { planDetails } from "../../src/planData.ts";
 import { CodeBlock } from "./CodeBlock.tsx";
 import { useAuth } from "./db.ts";
+import { captureCtaClick } from "./posthog.ts";
+
+const trackCta = captureCtaClick(
+  "guide_cta_clicked",
+  "/guides/custom-domains",
+);
 
 const addDomainCmd = `curl -X POST https://api.theagentmail.net/v1/domains \\
   -H "Authorization: Bearer $AGENTMAIL_ORG_KEY" \\
@@ -134,7 +140,11 @@ export const GuideCustomDomains = () => {
         <p class="text-slate-400 text-sm">
           Paid organizations (with at least the ${minTopup} prepaid deposit,
           card or USDC) can add a domain in the{" "}
-          <a href={ctaHref} class="text-blue-400 hover:text-blue-300 underline">
+          <a
+            href={ctaHref}
+            onClick={() => trackCta("dashboard", "inline")}
+            class="text-blue-400 hover:text-blue-300 underline"
+          >
             dashboard
           </a>{" "}
           (Custom Domains section) or call{" "}
@@ -241,6 +251,7 @@ export const GuideCustomDomains = () => {
       <div class="flex flex-wrap gap-3">
         <a
           href={ctaHref}
+          onClick={() => trackCta("Add a custom domain →", "bottom")}
           class="px-5 py-2.5 bg-blue-600 hover:bg-blue-500 text-white font-medium rounded-lg transition-colors"
         >
           Add a custom domain →

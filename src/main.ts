@@ -63,7 +63,7 @@ import {
 import { printLocalMockBanner, seedLocalMockState } from "./localMock.ts";
 import { sanitizeAttachmentFilename } from "./security.ts";
 import {
-  captureEvent,
+  captureOrgEvent,
   safeErrorCode,
   trackBackgroundTask,
 } from "./services/posthog.ts";
@@ -121,7 +121,7 @@ const captureApiRequestError = (
   errorCode?: string,
 ): void => {
   if (!orgId || !isTrackedApiPath(pathPattern) || status < 400) return;
-  captureEvent(orgId, "api_request_error", {
+  captureOrgEvent(orgId, "api_request_error", {
     org_id: orgId,
     scope,
     method,
@@ -212,7 +212,7 @@ const authenticateApiKey = async (
   );
 
   if (!apiKeyRecord.lastUsedAt) {
-    captureEvent(orgId, "api_key_first_used", {
+    captureOrgEvent(orgId, "api_key_first_used", {
       org_id: orgId,
       scope,
       key_type: accountId ? "account" : "org",

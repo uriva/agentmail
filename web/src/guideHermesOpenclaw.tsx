@@ -1,5 +1,11 @@
 import { CodeBlock } from "./CodeBlock.tsx";
 import { useAuth } from "./db.ts";
+import { captureCtaClick } from "./posthog.ts";
+
+const trackCta = captureCtaClick(
+  "guide_cta_clicked",
+  "/guides/hermes-openclaw",
+);
 
 const hermesPluginInstall = `# Install the official plugin from the Hermes Plugin Marketplace
 hermes plugins install theagentmail`;
@@ -52,7 +58,11 @@ export const GuideHermesOpenclaw = () => {
           </h2>
           <p class="text-slate-400 text-sm">
             Create your free 30-day inbox at{" "}
-            <a href={ctaHref} class="text-blue-400 hover:text-blue-300">
+            <a
+              href={ctaHref}
+              onClick={() => trackCta("theagentmail.net/app", "inline")}
+              class="text-blue-400 hover:text-blue-300"
+            >
               theagentmail.net/app
             </a>
             , click <span class="text-white font-medium">API Key</span> on that
@@ -136,6 +146,7 @@ export const GuideHermesOpenclaw = () => {
       <div class="flex flex-wrap gap-3">
         <a
           href={ctaHref}
+          onClick={() => trackCta("Create a free inbox →", "bottom")}
           class="px-6 py-3 bg-blue-600 hover:bg-blue-500 text-white font-medium rounded-lg transition-colors"
         >
           Create a free inbox →

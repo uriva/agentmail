@@ -3,7 +3,11 @@ import { db, id } from "../src/db.ts";
 import { createAccount } from "../src/handlers/accounts.ts";
 import { createAccountApiKey, createApiKey } from "../src/handlers/apiKeys.ts";
 import { deliverInboundToAccount } from "../src/handlers/inbound.ts";
-import { setCaptureEventForTests } from "../src/services/posthog.ts";
+import {
+  captureOrgEvent,
+  setCaptureEventForTests,
+} from "../src/services/posthog.ts";
+import { safePhoneErrorCode } from "../web/src/PhoneVerification.tsx";
 
 Deno.env.set("DENO_ENV", "test");
 
@@ -47,10 +51,22 @@ Deno.test("mailbox and inbound analytics include only organization and mailbox i
     const created = await response.json();
     const mailboxId: string = created.data.id;
     mailboxIds.push(mailboxId);
-    const expectedProperties = { org_id: orgId, mailbox_id: mailboxId };
+    const expectedProperties = {
+      org_id: orgId,
+      mailbox_id: mailboxId,
+      $groups: { organization: orgId },
+    };
     assertEquals(
       events.find((event) => event.event === "mailbox_created")?.properties,
       expectedProperties,
+    );
+    assertEquals(
+      events.find((event) => event.event === "account_created")?.properties,
+      {
+        accountId: mailboxId,
+        isTrial: false,
+        $groups: { organization: orgId },
+      },
     );
 
     const keyResponse = await createAccountApiKey(
@@ -82,8 +98,17 @@ Deno.test("mailbox and inbound analytics include only organization and mailbox i
         e.properties
       ),
       [
-        { org_id: orgId, mailbox_id: mailboxId, scope: "read_write" },
-        { org_id: orgId, scope: "read" },
+        {
+          org_id: orgId,
+          mailbox_id: mailboxId,
+          scope: "read_write",
+          $groups: { organization: orgId },
+        },
+        {
+          org_id: orgId,
+          scope: "read",
+          $groups: { organization: orgId },
+        },
       ],
     );
 
@@ -161,7 +186,13 @@ Deno.test("mailbox and inbound analytics include only organization and mailbox i
       events.filter((event) => event.event === "trial_email_blocked").map((e) =>
         e.properties
       ),
-      [{ org_id: trialOrgId, mailbox_id: trialMailboxId }],
+      [
+        {
+          org_id: trialOrgId,
+          mailbox_id: trialMailboxId,
+          $groups: { organization: trialOrgId },
+        },
+      ],
     );
     mailboxIds.push(trialMailboxId);
 
@@ -189,6 +220,11 @@ Deno.test("mailbox and inbound analytics include only organization and mailbox i
     assert(dashboardPageSource.includes('"topup_cta_clicked"'));
     assert(dashboardPageSource.includes('"zero_mailbox_hero_viewed"'));
     assert(dashboardPageSource.includes('"zero_mailbox_hero_create_clicked"'));
+    assert(dashboardPageSource.includes('"checkout_cancelled"'));
+    assert(dashboardPageSource.includes('source: "topup"'));
+    assert(
+      dashboardPageSource.includes('posthog.group("organization", activeOrgId)'),
+    );
     assert(dashboardPageSource.includes("Create your first inbox"));
     assert(
       dashboardPageSource.includes(
@@ -200,6 +236,11 @@ Deno.test("mailbox and inbound analytics include only organization and mailbox i
     );
     assert(phoneVerificationSource.includes('"phone_verification_viewed"'));
     assert(phoneVerificationSource.includes('"skip_sms_clicked"'));
+    assert(phoneVerificationSource.includes('"checkout_cancelled"'));
+    assert(phoneVerificationSource.includes('source: "skip_sms"'));
+    assert(phoneVerificationSource.includes('"phone_input_rejected"'));
+    assert(phoneVerificationSource.includes('"phone_code_failed"'));
+    assert(phoneVerificationSource.includes('"phone_verify_failed"'));
     assert(phoneVerificationSource.includes('"blocked_region"'));
     assert(phoneVerificationSource.includes('"error_banner"'));
     assert(phoneVerificationSource.includes('"secondary_link"'));
@@ -207,6 +248,38 @@ Deno.test("mailbox and inbound analytics include only organization and mailbox i
       phoneVerificationSource.includes(
         "Continue with $5 prepaid deposit (skip SMS)",
       ),
+    );
+    const pricingSource = await Deno.readTextFile("web/src/pricing.tsx");
+    assert(pricingSource.includes('"pricing_cta_clicked"'));
+    const compareFiles = [
+      "web/src/compareResend.tsx",
+      "web/src/compareMailosaur.tsx",
+      "web/src/compareMailSlurp.tsx",
+      "web/src/compareAgentmailTo.tsx",
+    ];
+    const compareSources = await Promise.all(
+      compareFiles.map((file) => Deno.readTextFile(file)),
+    );
+    compareSources.forEach((src, i) =>
+      assert(
+        src.includes('"compare_cta_clicked"'),
+        `${compareFiles[i]} should track compare_cta_clicked`,
+      )
+    );
+    const guideFiles = [
+      "web/src/guideE2eTesting.tsx",
+      "web/src/guidePython.tsx",
+      "web/src/guideHermesOpenclaw.tsx",
+      "web/src/guideCustomDomains.tsx",
+    ];
+    const guideSources = await Promise.all(
+      guideFiles.map((file) => Deno.readTextFile(file)),
+    );
+    guideSources.forEach((src, i) =>
+      assert(
+        src.includes('"guide_cta_clicked"'),
+        `${guideFiles[i]} should track guide_cta_clicked`,
+      )
     );
     assert(dashboardSource.includes('posthog.capture("inbox_address_copied"'));
     assert(dashboardSource.includes('posthog.capture("inbox_mailto_clicked"'));
@@ -242,5 +315,44 @@ Deno.test("mailbox and inbound analytics include only organization and mailbox i
       db.tx.organizations[orgId]!.delete(),
       db.tx.organizations[trialOrgId]!.delete(),
     ]);
+  }
+});
+
+Deno.test("captureOrgEvent attaches organization $groups and safePhoneErrorCode strips non-codes", async () => {
+  const captured: CapturedEvent[] = [];
+  setCaptureEventForTests((distinctId, event, properties) => {
+    captured.push({ distinctId, event, properties });
+  });
+  try {
+    await captureOrgEvent("org_synthetic_1", "checkout_started", {
+      amount: 5,
+      user_id: "user_synthetic_1",
+    });
+    assertEquals(captured, [
+      {
+        distinctId: "org_synthetic_1",
+        event: "checkout_started",
+        properties: {
+          amount: 5,
+          user_id: "user_synthetic_1",
+          $groups: { organization: "org_synthetic_1" },
+        },
+      },
+    ]);
+    assertEquals(
+      safePhoneErrorCode("HIGH_COST_SMS_REGION", "SEND_FAILED"),
+      "HIGH_COST_SMS_REGION",
+    );
+    assertEquals(
+      safePhoneErrorCode("+14155550199", "SEND_FAILED"),
+      "SEND_FAILED",
+    );
+    assertEquals(
+      safePhoneErrorCode("Failed for +14155550199", "VERIFY_FAILED"),
+      "VERIFY_FAILED",
+    );
+    assertEquals(safePhoneErrorCode(undefined, "SEND_FAILED"), "SEND_FAILED");
+  } finally {
+    setCaptureEventForTests();
   }
 });
