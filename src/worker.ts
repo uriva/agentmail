@@ -62,28 +62,80 @@ export const isNoIndexAssetPath = (pathname: string): boolean => {
   return noIndexAssetPaths.has(normalized);
 };
 
+const canonicalHost = "theagentmail.net";
+
+const apiHostStaticPaths = new Set([
+  "/robots.txt",
+  "/openapi.json",
+  "/llms.txt",
+  "/sitemap.xml",
+]);
+
+const apiHostStaticPrefixes: readonly string[] = [
+  "/.well-known/",
+  "/assets/",
+  "/mcp/",
+];
+
+const staticAssetExtPattern =
+  /\.(js|mjs|css|svg|png|jpe?g|gif|ico|json|txt|xml|webp|woff2?|ttf|otf|map|md|webmanifest)$/i;
+
+const isApiHostNonHtmlPath = (pathname: string): boolean =>
+  isApiPath(pathname) ||
+  apiHostStaticPaths.has(pathname) ||
+  apiHostStaticPrefixes.some((prefix) => pathname.startsWith(prefix)) ||
+  staticAssetExtPattern.test(pathname);
+
+export const canonicalHostRedirectUrl = (url: URL): string | null =>
+  !isApiPath(url.pathname) &&
+    (url.hostname === "www.theagentmail.net" ||
+      (url.hostname === "api.theagentmail.net" &&
+        !isApiHostNonHtmlPath(url.pathname)))
+    ? `https://${canonicalHost}${url.pathname}${url.search}`
+    : null;
+
+const buildCanonicalRedirectResponse = (location: string): Response =>
+  new Response(null, {
+    status: 301,
+    headers: {
+      ...baseSecurityHeaders,
+      Location: location,
+      "Cache-Control": "public, max-age=3600",
+    },
+  });
+
+const handleStaticAsset = async (
+  req: Request,
+  // deno-lint-ignore no-explicit-any
+  env: Record<string, any>,
+): Promise<Response | null> => {
+  const url = new URL(req.url);
+  if (
+    isApiPath(url.pathname) ||
+    (req.method !== "GET" && req.method !== "HEAD")
+  ) {
+    return null;
+  }
+  const redirectUrl = canonicalHostRedirectUrl(url);
+  if (redirectUrl) return buildCanonicalRedirectResponse(redirectUrl);
+  if (!env.ASSETS) return null;
+  const assetRes = await env.ASSETS.fetch(req);
+  return attachSecurityHeaders(
+    assetRes,
+    url.hostname === "api.theagentmail.net" ||
+      isNoIndexAssetPath(url.pathname),
+  );
+};
+
 export default {
   // deno-lint-ignore no-explicit-any
   async fetch(req: Request, env: Record<string, any>, ctx: any) {
     syncEnv(env);
     const response = await handleRequest(req);
     ctx?.waitUntil?.(waitBackgroundTasks());
-    if (response.status === 404) {
-      const url = new URL(req.url);
-      if (
-        !isApiPath(url.pathname) &&
-        (req.method === "GET" || req.method === "HEAD") &&
-        env.ASSETS
-      ) {
-        const assetRes = await env.ASSETS.fetch(req);
-        return attachSecurityHeaders(
-          assetRes,
-          url.hostname === "api.theagentmail.net" ||
-            isNoIndexAssetPath(url.pathname),
-        );
-      }
-    }
-    return response;
+    return response.status === 404
+      ? (await handleStaticAsset(req, env)) ?? response
+      : response;
   },
   // deno-lint-ignore no-explicit-any
   async scheduled(controller: any, env: Record<string, any>, ctx: any) {
