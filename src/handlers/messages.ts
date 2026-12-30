@@ -9,7 +9,7 @@ import {
   shouldScanOutboundContent,
 } from "../services/emailGuard.ts";
 import { notifyMessageBlocked } from "../services/blockNotifier.ts";
-import { captureEvent } from "../services/posthog.ts";
+import { captureOrgEvent } from "../services/posthog.ts";
 import { notifyQuotaExceeded } from "../services/quotaNotifier.ts";
 import { ensureActiveCustomDomainForAddress } from "./domains.ts";
 import { gmailProvider, sendGmailEmail } from "../services/gmail.ts";
@@ -472,7 +472,7 @@ const sendMessage = async (
     }
 
     await db.transact(txOps);
-    captureEvent(orgId, "email_sent", {
+    captureOrgEvent(orgId, "email_sent", {
       accountId,
       recipientCount,
       hasAttachments: attachmentRecords.length > 0,

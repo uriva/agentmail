@@ -12,7 +12,7 @@ import {
   addressDomain,
   isSharedDomainAddress,
 } from "../services/emailGuard.ts";
-import { captureEvent, trackBackgroundTask } from "../services/posthog.ts";
+import { captureOrgEvent, trackBackgroundTask } from "../services/posthog.ts";
 import { emailDomain, sendEmail } from "../services/resend.ts";
 import { deleteFile } from "../services/storage.ts";
 import type {
@@ -470,7 +470,7 @@ const createAccount = async (
 
     if (!isAdmin && !isTrial && currentBalance < 1) {
       if (!org.trialUsed && !isPhoneVerified) {
-        captureEvent(orgId, "account_creation_blocked", {
+        captureOrgEvent(orgId, "account_creation_blocked", {
           reason: "phone_verification_required",
         });
         return Response.json(
@@ -482,7 +482,7 @@ const createAccount = async (
           { status: 403 },
         );
       }
-      captureEvent(orgId, "account_creation_blocked", {
+      captureOrgEvent(orgId, "account_creation_blocked", {
         reason: "insufficient_balance",
         balance: currentBalance,
       });
@@ -530,8 +530,8 @@ const createAccount = async (
 
     await db.transact(txOps);
 
-    captureEvent(orgId, "account_created", { accountId, isTrial });
-    captureEvent(orgId, "mailbox_created", {
+    captureOrgEvent(orgId, "account_created", { accountId, isTrial });
+    captureOrgEvent(orgId, "mailbox_created", {
       org_id: orgId,
       mailbox_id: accountId,
     });
@@ -650,7 +650,7 @@ const updateAccountsOutboundScan = async (
       );
     }
 
-    captureEvent(orgId, "accounts_outbound_scan_updated", {
+    captureOrgEvent(orgId, "accounts_outbound_scan_updated", {
       domains,
       skipOutboundScan: skip,
       updatedCount: targets.length,
@@ -863,7 +863,7 @@ const deleteAccount = async (
     await Promise.allSettled(result.storageKeys.map((key) => deleteFile(key)));
   }
 
-  captureEvent(orgId, "account_deleted", { accountId: result.accountId });
+  captureOrgEvent(orgId, "account_deleted", { accountId: result.accountId });
 
   return new Response(null, { status: 204 });
 };

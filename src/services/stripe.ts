@@ -1,7 +1,7 @@
 import Stripe from "stripe";
 import { db, id } from "../db.ts";
 import { withKeyedLock } from "../security.ts";
-import { captureEvent } from "./posthog.ts";
+import { captureOrgEvent } from "./posthog.ts";
 
 const topupAmountDollars = 5;
 const agentmailPriceId = "price_1UJ8BkHiG8UAKPQvUc3tTdJN";
@@ -156,8 +156,9 @@ const ensureOnboardingOrg = (userId: string): Promise<string | null> =>
       db.tx.organizations[orgId]!.link({ billingUser: userId }),
     ]);
 
-    captureEvent(orgId, "organization_created", {
+    captureOrgEvent(orgId, "organization_created", {
       userId,
+      user_id: userId,
       name,
       skippedPhoneVerification: true,
     });
@@ -215,7 +216,10 @@ const applyCheckoutSession = async (
 
   return withKeyedLock(`org:${orgId}`, async () => {
     const { organizations } = await db.query({
-      organizations: { $: { where: { id: orgId } } },
+      organizations: {
+        $: { where: { id: orgId } },
+        billingUser: {},
+      },
     });
     const org = organizations[0];
     if (!org) {
@@ -253,10 +257,12 @@ const applyCheckoutSession = async (
       }),
     ]);
 
-    captureEvent(orgId, "balance_topup", {
+    const billingUserId = metaUserId ?? org.billingUser?.id;
+    captureOrgEvent(orgId, "balance_topup", {
       amount: amountDollars,
       newBalance,
       sessionId,
+      ...(billingUserId ? { user_id: billingUserId } : {}),
     });
 
     return {

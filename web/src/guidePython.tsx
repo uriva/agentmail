@@ -1,5 +1,8 @@
 import { CodeBlock } from "./CodeBlock.tsx";
 import { useAuth } from "./db.ts";
+import { captureCtaClick } from "./posthog.ts";
+
+const trackCta = captureCtaClick("guide_cta_clicked", "/guides/python");
 
 const plainPython = `import os
 import requests
@@ -122,7 +125,11 @@ export const GuidePython = () => {
           Create a free 30-day{" "}
           <span class="font-mono text-slate-200">@theagentmail.net</span>{" "}
           mailbox at{" "}
-          <a href={ctaHref} class="text-blue-400 hover:text-blue-300 underline">
+          <a
+            href={ctaHref}
+            onClick={() => trackCta("theagentmail.net/app", "inline")}
+            class="text-blue-400 hover:text-blue-300 underline"
+          >
             theagentmail.net/app
           </a>
           , generate an account-scoped API key, and export{" "}
@@ -174,6 +181,7 @@ export const GuidePython = () => {
       <div class="flex flex-wrap gap-3">
         <a
           href={ctaHref}
+          onClick={() => trackCta("Create a free inbox →", "bottom")}
           class="px-6 py-3 bg-blue-600 hover:bg-blue-500 text-white font-medium rounded-lg transition-colors"
         >
           Create a free inbox →

@@ -274,6 +274,7 @@ const BillingSection = ({
   const [syncError, setSyncError] = useState<string | null>(null);
   const [checkoutCancelled, setCheckoutCancelled] = useState(false);
   const [checkoutPending, setCheckoutPending] = useState(false);
+  const checkoutCancelledTrackedRef = useRef(false);
 
   const fetchBalance = async () => {
     if (!userToken || !orgId) return;
@@ -341,6 +342,13 @@ const BillingSection = ({
         .finally(() => setCheckoutPending(false));
     } else if (checkoutStatus === "cancelled") {
       setCheckoutCancelled(true);
+      if (!checkoutCancelledTrackedRef.current) {
+        checkoutCancelledTrackedRef.current = true;
+        captureDashboardEvent("checkout_cancelled", {
+          org_id: orgId,
+          source: "topup",
+        });
+      }
       window.history.replaceState({}, "", window.location.pathname);
     }
   }, [orgId, userToken]);
@@ -2836,6 +2844,12 @@ const Dashboard = () => {
 
   useEffect(() => {
     setCustomDomainTopupError(null);
+    if (!activeOrgId) return;
+    getPosthog().then((posthog) => {
+      if (typeof posthog?.group === "function") {
+        posthog.group("organization", activeOrgId);
+      }
+    });
   }, [activeOrgId]);
 
   const createOrg = async (name: string) => {

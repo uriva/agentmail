@@ -1,8 +1,13 @@
 import { planDetails } from "../../src/planData.ts";
 import { CodeBlock } from "./CodeBlock.tsx";
 import { useAuth } from "./db.ts";
+import { captureCtaClick } from "./posthog.ts";
 
 const githubUrl = "https://github.com/uriva/agentmail";
+const trackCta = captureCtaClick(
+  "compare_cta_clicked",
+  "/compare/agentmail-vs-mailosaur",
+);
 
 const playwrightOtpSnippet = `import { expect, test } from "@playwright/test";
 
@@ -348,6 +353,7 @@ export const CompareMailosaur = () => {
         <div class="flex flex-wrap gap-3 justify-center">
           <a
             href={ctaHref}
+            onClick={() => trackCta("Create a QA inbox →", "bottom")}
             class="px-6 py-3 bg-blue-600 hover:bg-blue-500 text-white font-medium rounded-lg transition-colors"
           >
             Create a QA inbox →

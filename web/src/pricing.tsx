@@ -1,5 +1,17 @@
 import { useAuth } from "./db.ts";
+import { getPosthog } from "./posthog.ts";
 import { planDetails } from "../../src/planData.ts";
+
+const trackPricingCtaClick = (cta: string, tier: string): void => {
+  getPosthog().then((posthog) => {
+    if (!posthog) return;
+    posthog.capture("pricing_cta_clicked", {
+      path: "/pricing",
+      cta,
+      tier,
+    });
+  }).catch(() => {});
+};
 
 const { trial, rental, topup, limits } = planDetails;
 
@@ -80,6 +92,11 @@ const Pricing = () => {
           </ul>
           <a
             href={ctaHref}
+            onClick={() =>
+              trackPricingCtaClick(
+                `Start ${limits.trialDays}-day free trial →`,
+                "trial",
+              )}
             class="mt-auto text-center px-5 py-2.5 rounded-lg border border-slate-600 hover:border-slate-400 text-slate-100 font-medium transition-colors"
           >
             Start {limits.trialDays}-day free trial →
@@ -100,6 +117,11 @@ const Pricing = () => {
           </ul>
           <a
             href={ctaHref}
+            onClick={() =>
+              trackPricingCtaClick(
+                `Get started (${topup.priceDisplay} prepaid) →`,
+                "paid",
+              )}
             class="mt-auto text-center px-5 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-medium transition-colors shadow-sm"
           >
             Get started ({topup.priceDisplay} prepaid) →
@@ -108,6 +130,8 @@ const Pricing = () => {
             Need higher sending volume? Contact{" "}
             <a
               href="mailto:support@theagentmail.net"
+              onClick={() =>
+                trackPricingCtaClick("support@theagentmail.net", "high_volume")}
               class="text-blue-400 hover:text-blue-300"
             >
               support@theagentmail.net

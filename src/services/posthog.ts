@@ -34,6 +34,19 @@ const waitBackgroundTasks = async (): Promise<void> => {
   return waitBackgroundTasks();
 };
 
+const withOrganizationGroup = (
+  orgId: string,
+  properties: Record<string, unknown>,
+): Record<string, unknown> => ({
+  ...properties,
+  $groups: {
+    ...(typeof properties.$groups === "object" && properties.$groups !== null
+      ? properties.$groups
+      : {}),
+    organization: orgId,
+  },
+});
+
 const captureEvent = (
   distinctId: string,
   event: string,
@@ -61,10 +74,17 @@ const captureEvent = (
     : Promise.resolve();
 };
 
+const captureOrgEvent = (
+  orgId: string,
+  event: string,
+  properties: Record<string, unknown>,
+): Promise<void> =>
+  captureEvent(orgId, event, withOrganizationGroup(orgId, properties));
+
 const trackOrgEvent = (orgId: string, event: string) =>
   pipe(
     (properties: Record<string, unknown>) =>
-      captureEvent(orgId, event, { ...properties, orgId }),
+      captureOrgEvent(orgId, event, { ...properties, orgId }),
   );
 
 const safeErrorCode = (raw: unknown): string | undefined =>
@@ -76,9 +96,11 @@ const safeErrorCode = (raw: unknown): string | undefined =>
 
 export {
   captureEvent,
+  captureOrgEvent,
   safeErrorCode,
   setCaptureEventForTests,
   trackBackgroundTask,
   trackOrgEvent,
   waitBackgroundTasks,
+  withOrganizationGroup,
 };

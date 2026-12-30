@@ -1,6 +1,6 @@
 import { db, id } from "../db.ts";
 import { isAllowedSignupEmail, withKeyedLock } from "../security.ts";
-import { captureEvent } from "../services/posthog.ts";
+import { captureOrgEvent } from "../services/posthog.ts";
 
 const resolveUserId = async (req: Request): Promise<string | null> => {
   const authHeader = req.headers.get("authorization");
@@ -80,7 +80,11 @@ export const createOrganization = async (
       db.tx.organizations[orgId]!.link({ billingUser: userId }),
     ]);
 
-    captureEvent(orgId, "organization_created", { userId, name });
+    captureOrgEvent(orgId, "organization_created", {
+      userId,
+      user_id: userId,
+      name,
+    });
 
     return Response.json({
       data: { id: orgId, name },

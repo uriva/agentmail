@@ -8,7 +8,7 @@ import {
   isDecisionModelInjected,
 } from "@uriv/chaff";
 import { isMockMode } from "../db.ts";
-import { captureEvent } from "./posthog.ts";
+import { captureOrgEvent } from "./posthog.ts";
 import { emailDomain } from "./resend.ts";
 
 type ScanParams = {
@@ -240,7 +240,7 @@ const scanOutboundEmail = async (
         : undefined,
     );
     if (!result.allowed && orgId) {
-      captureEvent(orgId, "outbound_email_blocked", {
+      captureOrgEvent(orgId, "outbound_email_blocked", {
         reason: "spam_or_phishing",
         recipientCount: params.to.length,
       });
@@ -284,7 +284,7 @@ const scanInboundEmail = async (
       (verification?.type === "choice" && verification.choice === "yes") ||
       isLikelyVerificationEmail(params);
     if (!result.allowed && orgId) {
-      captureEvent(orgId, "inbound_email_blocked", {
+      captureOrgEvent(orgId, "inbound_email_blocked", {
         reason: "spam_or_phishing",
         isVerification,
         recipientCount: params.to.length,

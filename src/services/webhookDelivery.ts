@@ -1,5 +1,5 @@
 import { isPublicWebhookHost, validateWebhookTargetUrl } from "../security.ts";
-import { captureEvent } from "./posthog.ts";
+import { captureOrgEvent } from "./posthog.ts";
 
 const sign = async (secret: string, payload: string): Promise<string> => {
   const key = await crypto.subtle.importKey(
@@ -72,7 +72,7 @@ const deliverWebhook = async (
 
     const success = res.ok && res.type !== "opaqueredirect";
     await res.body?.cancel().catch(() => {});
-    captureEvent(orgId, "webhook_delivered", {
+    captureOrgEvent(orgId, "webhook_delivered", {
       host,
       success,
       statusCode: res.status,
@@ -80,7 +80,7 @@ const deliverWebhook = async (
     });
     return success;
   } catch (err) {
-    captureEvent(orgId, "webhook_delivery_failed", {
+    captureOrgEvent(orgId, "webhook_delivery_failed", {
       host,
       error: err instanceof Error ? err.message : "Unknown error",
       event: payload.event,

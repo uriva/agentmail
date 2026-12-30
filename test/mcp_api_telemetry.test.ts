@@ -55,6 +55,8 @@ Deno.test("MCP initialize/tools/call, api_key_first_used, and api_request_error 
   const mailboxAddress = `telemetry-${accId}@theagentmail.net`;
   const now = Date.now();
 
+  const orgGroup = { organization: orgId };
+
   setCaptureEventForTests((distinctId, event, properties) => {
     events.push({ distinctId, event, properties });
   });
@@ -184,6 +186,7 @@ Deno.test("MCP initialize/tools/call, api_key_first_used, and api_request_error 
         key_type: "account",
         method: "POST",
         path_pattern: "/mcp",
+        $groups: orgGroup,
       },
     });
 
@@ -197,6 +200,7 @@ Deno.test("MCP initialize/tools/call, api_key_first_used, and api_request_error 
         scope: "read_write",
         protocol_version: "2025-06-18",
         client_name: "claude-code",
+        $groups: orgGroup,
       },
     });
 
@@ -225,6 +229,7 @@ Deno.test("MCP initialize/tools/call, api_key_first_used, and api_request_error 
       org_id: orgId,
       scope: "read_write",
       protocol_version: "2025-06-18",
+      $groups: orgGroup,
     });
 
     // 4. Already-used key (lastUsedAt pre-set) NEVER emits api_key_first_used.
@@ -294,6 +299,7 @@ Deno.test("MCP initialize/tools/call, api_key_first_used, and api_request_error 
           scope: "read_write",
           tool: "list_messages",
           ok: true,
+          $groups: orgGroup,
         },
       },
       {
@@ -305,6 +311,7 @@ Deno.test("MCP initialize/tools/call, api_key_first_used, and api_request_error 
           tool: "create_webhook",
           ok: false,
           error_code: "FORBIDDEN",
+          $groups: orgGroup,
         },
       },
       {
@@ -316,6 +323,7 @@ Deno.test("MCP initialize/tools/call, api_key_first_used, and api_request_error 
           tool: "send_email",
           ok: false,
           error_code: "FORBIDDEN",
+          $groups: orgGroup,
         },
       },
       {
@@ -327,6 +335,7 @@ Deno.test("MCP initialize/tools/call, api_key_first_used, and api_request_error 
           tool: "invalid_tool_name",
           ok: false,
           error_code: "UNKNOWN_TOOL",
+          $groups: orgGroup,
         },
       },
     ]);
@@ -354,6 +363,7 @@ Deno.test("MCP initialize/tools/call, api_key_first_used, and api_request_error 
         key_type: "org",
         method: "GET",
         path_pattern: "/v1/accounts/:accountId/messages",
+        $groups: orgGroup,
       },
     });
 
@@ -469,6 +479,7 @@ Deno.test("MCP initialize/tools/call, api_key_first_used, and api_request_error 
           org_id: orgId,
           scope: "read_write",
           tool_count: accToolCount,
+          $groups: orgGroup,
         },
       },
       {
@@ -478,6 +489,7 @@ Deno.test("MCP initialize/tools/call, api_key_first_used, and api_request_error 
           org_id: orgId,
           scope: "read",
           tool_count: roToolCount,
+          $groups: orgGroup,
         },
       },
       {
@@ -487,6 +499,7 @@ Deno.test("MCP initialize/tools/call, api_key_first_used, and api_request_error 
           org_id: orgId,
           scope: "read_write",
           tool_count: orgToolCount,
+          $groups: orgGroup,
         },
       },
     ]);
@@ -501,6 +514,7 @@ Deno.test("MCP initialize/tools/call, api_key_first_used, and api_request_error 
           scope: "read_write",
           method: "tools/call",
           rpc_error_code: -32601,
+          $groups: orgGroup,
         },
       },
       {
@@ -511,6 +525,7 @@ Deno.test("MCP initialize/tools/call, api_key_first_used, and api_request_error 
           scope: "read_write",
           method: "prompts/list",
           rpc_error_code: -32601,
+          $groups: orgGroup,
         },
       },
       {
@@ -521,6 +536,7 @@ Deno.test("MCP initialize/tools/call, api_key_first_used, and api_request_error 
           scope: "read_write",
           method: "invalid_method",
           rpc_error_code: -32601,
+          $groups: orgGroup,
         },
       },
       {
@@ -531,6 +547,7 @@ Deno.test("MCP initialize/tools/call, api_key_first_used, and api_request_error 
           scope: "read_write",
           method: "invalid_method",
           rpc_error_code: -32600,
+          $groups: orgGroup,
         },
       },
       {
@@ -541,6 +558,7 @@ Deno.test("MCP initialize/tools/call, api_key_first_used, and api_request_error 
           scope: "read_write",
           method: "parse_error",
           rpc_error_code: -32700,
+          $groups: orgGroup,
         },
       },
       {
@@ -551,6 +569,7 @@ Deno.test("MCP initialize/tools/call, api_key_first_used, and api_request_error 
           scope: "read",
           method: "batch",
           rpc_error_code: -32600,
+          $groups: orgGroup,
         },
       },
     ]);
@@ -569,6 +588,7 @@ Deno.test("MCP initialize/tools/call, api_key_first_used, and api_request_error 
           path_pattern: "/v1/accounts",
           status: 403,
           error_code: "FORBIDDEN",
+          $groups: orgGroup,
         },
       },
       {
@@ -581,6 +601,7 @@ Deno.test("MCP initialize/tools/call, api_key_first_used, and api_request_error 
           path_pattern: "/v1/messages",
           status: 403,
           error_code: "FORBIDDEN",
+          $groups: orgGroup,
         },
       },
       {
@@ -593,6 +614,7 @@ Deno.test("MCP initialize/tools/call, api_key_first_used, and api_request_error 
           path_pattern: "/v1/messages/:messageId",
           status: 404,
           error_code: "NOT_FOUND",
+          $groups: orgGroup,
         },
       },
       {
@@ -605,6 +627,7 @@ Deno.test("MCP initialize/tools/call, api_key_first_used, and api_request_error 
           path_pattern: "/mcp",
           status: 400,
           error_code: "-32700",
+          $groups: orgGroup,
         },
       },
       {
@@ -617,6 +640,7 @@ Deno.test("MCP initialize/tools/call, api_key_first_used, and api_request_error 
           path_pattern: "/mcp",
           status: 400,
           error_code: "-32600",
+          $groups: orgGroup,
         },
       },
     ]);

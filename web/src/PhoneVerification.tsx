@@ -29,6 +29,16 @@ export const isHighCostSmsRegionError = ({
   code === "HIGH_COST_SMS_REGION" ||
   (typeof error === "string" && highCostSmsRegionPattern.test(error));
 
+const safePhoneErrorCodePattern = /^[A-Z0-9_]{1,64}$/;
+
+export const safePhoneErrorCode = (
+  rawCode: unknown,
+  fallback: string,
+): string =>
+  typeof rawCode === "string" && safePhoneErrorCodePattern.test(rawCode)
+    ? rawCode
+    : fallback;
+
 const capturePhoneEvent = (
   event: string,
   properties?: Record<string, string>,
@@ -100,6 +110,9 @@ export const PhoneVerification = ({
     if (!viewedRef.current) {
       viewedRef.current = true;
       capturePhoneEvent("phone_verification_viewed");
+      if (checkoutCancelled) {
+        capturePhoneEvent("checkout_cancelled", { source: "skip_sms" });
+      }
     }
     if (checkoutCancelled) {
       window.history.replaceState({}, "", window.location.pathname);
@@ -151,6 +164,11 @@ export const PhoneVerification = ({
   const sendPhoneCode = async (isResend: boolean) => {
     const validationError = validatePhoneInput(phone);
     if (validationError) {
+      capturePhoneEvent("phone_input_rejected", {
+        reason: validationError === phonePrefixHint
+          ? "missing_plus_prefix"
+          : "invalid_format",
+      });
       setError(validationError);
       return;
     }
@@ -169,11 +187,21 @@ export const PhoneVerification = ({
       });
       const data = await res.json();
       if (!res.ok) {
-        if (isHighCostSmsRegionError(data)) {
+        const isHighCost = isHighCostSmsRegionError(data);
+        capturePhoneEvent("phone_code_failed", {
+          code: safePhoneErrorCode(
+            data?.code,
+            isHighCost ? "HIGH_COST_SMS_REGION" : "SEND_FAILED",
+          ),
+          status: String(res.status),
+          is_resend: String(isResend),
+        });
+        if (isHighCost) {
           setBlockedRegion(true);
           return;
         }
-        throw new Error(data.error || "Failed to send SMS code");
+        setError(data.error || "Failed to send SMS code");
+        return;
       }
       setStep("code");
       setResendCooldown(resendCooldownSeconds);
@@ -181,6 +209,10 @@ export const PhoneVerification = ({
         setNotice("Sent a new SMS verification code.");
       }
     } catch (e) {
+      capturePhoneEvent("phone_code_failed", {
+        code: "NETWORK_ERROR",
+        is_resend: String(isResend),
+      });
       setError(e instanceof Error ? e.message : "Failed to send SMS code");
     } finally {
       setLoading(false);
@@ -189,6 +221,7 @@ export const PhoneVerification = ({
 
   const verifyPhoneCode = async () => {
     if (!code || code.trim().length < 4) {
+      capturePhoneEvent("phone_verify_failed", { code: "CODE_TOO_SHORT" });
       setError("Please enter the verification code sent to your phone");
       return;
     }
@@ -206,13 +239,20 @@ export const PhoneVerification = ({
       });
       const data = await res.json();
       if (!res.ok) {
-        throw new Error(data.error || "Invalid verification code");
+        capturePhoneEvent("phone_verify_failed", {
+          code: safePhoneErrorCode(data?.code, "VERIFY_FAILED"),
+          status: String(res.status),
+        });
+        setError(data.error || "Invalid verification code");
+        return;
       }
       onVerified();
     } catch (e) {
+      capturePhoneEvent("phone_verify_failed", { code: "NETWORK_ERROR" });
       setError(e instanceof Error ? e.message : "Verification failed");
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   };
 
   return (

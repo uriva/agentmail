@@ -1,7 +1,7 @@
 import { db, id } from "../db.ts";
 import { isPayingOrg, planDetails } from "../planData.ts";
 import { withKeyedLock } from "../security.ts";
-import { captureEvent } from "../services/posthog.ts";
+import { captureOrgEvent } from "../services/posthog.ts";
 import {
   createResendDomain,
   deleteResendDomain,
@@ -290,7 +290,7 @@ export const createDomain = async (
 
     await db.transact(txOps);
 
-    captureEvent(orgId, "domain_created", {
+    captureOrgEvent(orgId, "domain_created", {
       domainId,
       name,
       chargedDollars: isAdmin ? 0 : domainPrice,
@@ -386,7 +386,7 @@ export const verifyDomain = async (
   await verifyResendDomain(domain.resendDomainId);
   const updated = await refreshDomainFromResend(domain);
   if (isDomainVerified(updated.status) && !isDomainVerified(domain.status)) {
-    captureEvent(orgId, "domain_verified", { domainId, name: domain.name });
+    captureOrgEvent(orgId, "domain_verified", { domainId, name: domain.name });
   }
   return Response.json(
     { data: formatDomainResponse(updated) } satisfies ApiResponse<unknown>,
@@ -437,7 +437,7 @@ export const deleteDomain = async (
 
     await deleteResendDomain(domain.resendDomainId);
     await db.transact([db.tx.domains[domain.id]!.delete()]);
-    captureEvent(orgId, "domain_deleted", { domainId, name: domain.name });
+    captureOrgEvent(orgId, "domain_deleted", { domainId, name: domain.name });
     return new Response(null, { status: 204 });
   });
 };

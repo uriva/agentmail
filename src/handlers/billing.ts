@@ -1,7 +1,7 @@
 import Stripe from "stripe";
 import { db } from "../db.ts";
 import { isAllowedSignupEmail } from "../security.ts";
-import { captureEvent } from "../services/posthog.ts";
+import { captureEvent, captureOrgEvent } from "../services/posthog.ts";
 import {
   applyCheckoutSession,
   createTopupCheckoutSession,
@@ -37,15 +37,20 @@ const createCheckout = async (
   });
   const org = organizations[0];
   const userEmail = org?.billingUser?.email;
+  const userId = (await resolveUserId(req)) ?? org?.billingUser?.id;
 
   const checkoutUrl = await createTopupCheckoutSession({
     orgId,
+    userId,
     userEmail,
     successUrl: body.successUrl,
     cancelUrl: body.cancelUrl,
   });
 
-  captureEvent(orgId, "checkout_started", { amount: 5 });
+  captureOrgEvent(orgId, "checkout_started", {
+    amount: 5,
+    ...(userId ? { user_id: userId } : {}),
+  });
 
   return Response.json({ data: { checkoutUrl } });
 };
@@ -207,10 +212,14 @@ const createOnboardingCheckout = async (
     cancelUrl: body.cancelUrl,
   });
 
-  captureEvent(existingOrgId ?? userId, "checkout_started", {
+  const checkoutProps = {
     amount: 5,
     source: "skip_phone_verification",
-  });
+    user_id: userId,
+  };
+  existingOrgId
+    ? captureOrgEvent(existingOrgId, "checkout_started", checkoutProps)
+    : captureEvent(userId, "checkout_started", checkoutProps);
 
   return Response.json({ data: { checkoutUrl } });
 };
