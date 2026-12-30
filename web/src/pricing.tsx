@@ -3,22 +3,26 @@ import { planDetails } from "../../src/planData.ts";
 
 const { trial, rental, topup, limits } = planDetails;
 
-const volumeTiers = [
-  { count: 1, note: `$${topup.minAmountDollars} prepaid covers 5 months` },
-  { count: 10, note: "10,000 sends & 10,000 receives/mo" },
-  { count: 100, note: "100,000 sends & 100,000 receives/mo" },
-  { count: 1000, note: "1,000,000 sends & 1,000,000 receives/mo" },
-  { count: 10000, note: "Flat linear rate · no platform fee" },
-] as const;
+const volumeCounts: readonly number[] = [1, 10, 100, 1000, 10000];
 
-const pricingFaqs = [
+const volumeNote = (count: number): string => {
+  const capacity =
+    `${(count * rental.sendsPerMonth).toLocaleString()} sends & ${(count * rental.receivesPerMonth).toLocaleString()} receives/mo`;
+  return count === 1
+    ? `${capacity} · ${topup.priceDisplay} prepaid = 5 months`
+    : count === 10000
+    ? `${capacity} · flat linear rate, no platform fee`
+    : capacity;
+};
+
+const pricingFaqs: readonly { readonly q: string; readonly a: string }[] = [
   {
     q: `How does AgentMail's ${rental.priceDisplay}/month prepaid billing work?`,
     a: `There is no monthly subscription or platform fee. Add a ${topup.priceDisplay} minimum prepaid deposit (card or crypto/USDC via Stripe Checkout) and your funds never expire. Each active mailbox deducts ${rental.priceDisplay}/month (5 mailbox-months per ${topup.priceDisplay} deposit) and includes ${rental.sendsDisplay}, ${rental.receivesDisplay}, real-time webhooks (up to 5 per mailbox), and attachments.`,
   },
   {
     q: "What does AgentMail cost for 100, 1,000, or 10,000 inboxes?",
-    a: `Pricing is strictly linear at ${rental.priceDisplay}/month per active inbox with zero platform fees: 100 inboxes = $100/mo, 1,000 inboxes = $1,000/mo, and 10,000 inboxes = $10,000/mo. Every paid inbox includes ${rental.sendsDisplay} and ${rental.receivesDisplay}. For higher sending volume, email support@theagentmail.net or self-host the MIT-licensed stack.`,
+    a: `On open-source AgentMail (theagentmail.net, separate from agentmail.to), pricing is strictly linear at ${rental.priceDisplay}/month per active inbox with zero platform fees: 1 inbox = $1/mo, 10 inboxes = $10/mo, 100 inboxes = $100/mo, 1,000 inboxes = $1,000/mo, and 10,000 inboxes = $10,000/mo. Every paid inbox includes ${rental.sendsDisplay} and ${rental.receivesDisplay}. For higher sending volume, email support@theagentmail.net or self-host the MIT-licensed stack.`,
   },
   {
     q: `How does the free ${limits.trialDays}-day trial work, and how do verification emails unlock?`,
@@ -28,7 +32,7 @@ const pricingFaqs = [
     q: "How much do custom domains cost on AgentMail?",
     a: `Custom domains cost $${limits.customDomainMonthlyCostDollars}/month per domain (up to 5 custom domains per org) on paid accounts, deducted from the same ${topup.priceDisplay} minimum prepaid balance with zero branding footer and a ${limits.customDomainGraceDays}-day renewal grace period. Mailboxes on your custom domain still cost ${rental.priceDisplay}/month each.`,
   },
-] as const;
+];
 
 const pricingFaqSchema = {
   "@context": "https://schema.org",
@@ -113,11 +117,20 @@ const Pricing = () => {
       </div>
       <div class="mt-8 bg-slate-800/30 border border-slate-700 rounded-xl p-6 max-w-2xl mx-auto">
         <h2 class="text-white font-medium mb-1 text-center">
-          Linear volume pricing (100 / 1,000 / 10,000 inboxes)
+          Flat-rate volume pricing (1, 10, 100, 1,000 &amp; 10,000 inboxes)
         </h2>
         <p class="text-slate-400 text-xs text-center mb-4">
-          Flat {rental.priceDisplay}/month per active inbox — no platform fees,
-          no tier jumps, pause anytime.
+          Open-source{" "}
+          <span class="font-mono text-slate-200">theagentmail.net</span>{" "}
+          (MIT) charges a flat {rental.priceDisplay}/month prepaid per active
+          inbox — no platform fees, no tier jumps, and separate from{" "}
+          <a
+            href="/compare/agentmail-vs-agentmail-to"
+            class="text-blue-400 hover:text-blue-300 underline underline-offset-2"
+          >
+            agentmail.to
+          </a>
+          . Pause anytime.
         </p>
         <div class="overflow-x-auto">
           <table class="w-full text-left border-collapse text-sm">
@@ -129,7 +142,7 @@ const Pricing = () => {
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-800">
-              {volumeTiers.map(({ count, note }) => (
+              {volumeCounts.map((count) => (
                 <tr key={count}>
                   <td class="py-2.5 pr-4 text-slate-200 font-medium">
                     {count.toLocaleString()}{" "}
@@ -139,12 +152,19 @@ const Pricing = () => {
                     ${(count * limits.mailboxMonthlyCostDollars).toLocaleString()}
                     /mo
                   </td>
-                  <td class="py-2.5 text-slate-400 text-xs">{note}</td>
+                  <td class="py-2.5 text-slate-400 text-xs">
+                    {volumeNote(count)}
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
+        <p class="text-slate-500 text-xs mt-3 text-center">
+          Optional custom domains: ${limits.customDomainMonthlyCostDollars}/mo
+          each (up to 5 per org), deducted from the same {topup.priceDisplay}{" "}
+          minimum prepaid balance.
+        </p>
       </div>
       <div class="mt-8 bg-slate-800/30 border border-slate-700 rounded-xl p-6 max-w-2xl mx-auto">
         <h2 class="text-white font-medium mb-4 text-center">
@@ -206,6 +226,14 @@ const Pricing = () => {
                   AgentMail vs MailSlurp →
                 </a>
               </li>
+              <li>
+                <a
+                  href="/compare/agentmail-vs-testmail"
+                  class="text-blue-400 hover:text-blue-300"
+                >
+                  AgentMail vs Testmail →
+                </a>
+              </li>
             </ul>
           </div>
           <div>
@@ -227,6 +255,22 @@ const Pricing = () => {
                   class="text-blue-400 hover:text-blue-300"
                 >
                   E2E &amp; QA email testing →
+                </a>
+              </li>
+              <li>
+                <a
+                  href="/guides/playwright-email-testing"
+                  class="text-blue-400 hover:text-blue-300"
+                >
+                  Playwright email testing →
+                </a>
+              </li>
+              <li>
+                <a
+                  href="/guides/gmail-alternative-for-ai-agents"
+                  class="text-blue-400 hover:text-blue-300"
+                >
+                  Gmail alternative for AI agents →
                 </a>
               </li>
               <li>
