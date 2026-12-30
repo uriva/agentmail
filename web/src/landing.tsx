@@ -670,6 +670,20 @@ deno task dev:web    # UI on :3000`}
           </a>
           <span class="text-slate-700">|</span>
           <a
+            href="/guides/playwright-email-testing"
+            class="hover:text-white transition-colors"
+          >
+            Playwright Email Testing
+          </a>
+          <span class="text-slate-700">|</span>
+          <a
+            href="/guides/gmail-alternative-for-ai-agents"
+            class="hover:text-white transition-colors"
+          >
+            Gmail Alternative for AI Agents
+          </a>
+          <span class="text-slate-700">|</span>
+          <a
             href="/guides/hermes-openclaw"
             class="hover:text-white transition-colors"
           >
@@ -718,6 +732,22 @@ deno task dev:web    # UI on :3000`}
             class="hover:text-white transition-colors"
           >
             vs MailSlurp
+          </a>
+          <span class="text-slate-700">|</span>
+          <a
+            href="/compare/agentmail-vs-testmail"
+            class="hover:text-white transition-colors"
+          >
+            AgentMail vs Testmail
+          </a>
+          <span class="text-slate-700">|</span>
+          <a
+            href="https://glama.ai/mcp/connectors/net.theagentmail/agentmail"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="hover:text-white transition-colors"
+          >
+            Glama MCP Connector
           </a>
           <span class="text-slate-700">|</span>
           <a

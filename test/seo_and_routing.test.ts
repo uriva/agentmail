@@ -292,6 +292,28 @@ Deno.test("SEO & routing: sitemap, llms.txt, internal links, and prerendered com
       )
     )
   );
+  const landingFooter = landingTsx.slice(landingTsx.indexOf("<footer"));
+  [
+    "/guides/playwright-email-testing",
+    "/guides/gmail-alternative-for-ai-agents",
+    "/compare/agentmail-vs-testmail",
+    "https://glama.ai/mcp/connectors/net.theagentmail/agentmail",
+  ].forEach((href) =>
+    assert(
+      landingFooter.includes(`href="${href}"`),
+      `web/src/landing.tsx footer missing link to ${href}`,
+    )
+  );
+  [
+    "/guides/playwright-email-testing",
+    "/guides/gmail-alternative-for-ai-agents",
+    "/compare/agentmail-vs-testmail",
+  ].forEach((href) =>
+    assert(
+      pricingTsx.includes(`href="${href}"`),
+      `web/src/pricing.tsx missing internal link to ${href}`,
+    )
+  );
   [
     "/compare/agentmail-vs-agentmail-to",
     "/compare/agentmail-vs-mailosaur",
@@ -383,14 +405,27 @@ Deno.test("SEO & routing: sitemap, llms.txt, internal links, and prerendered com
       }),
     );
 
-    const [pricingHtml, compareHtml, docsHtml, mcpHtml, e2eHtml] =
+    const [homeHtml, pricingHtml, compareHtml, docsHtml, mcpHtml, e2eHtml] =
       await Promise.all([
+        readText("web/dist/index.html"),
         readText("web/dist/pricing/index.html"),
         readText("web/dist/compare/index.html"),
         readText("web/dist/docs/index.html"),
         readText("web/dist/guides/mcp/index.html"),
         readText("web/dist/guides/e2e-email-testing/index.html"),
       ]);
+    assertEquals(
+      homeHtml.match(/<title>([^<]+)<\/title>/)?.[1],
+      "AgentMail — Free 30-Day AI Email API &amp; MCP ($1/mo, MIT)",
+    );
+    assert(homeHtml.includes('href="/guides/playwright-email-testing"'));
+    assert(homeHtml.includes('href="/guides/gmail-alternative-for-ai-agents"'));
+    assert(homeHtml.includes('href="/compare/agentmail-vs-testmail"'));
+    assert(
+      homeHtml.includes(
+        'href="https://glama.ai/mcp/connectors/net.theagentmail/agentmail"',
+      ),
+    );
     const pricingTitle = pricingHtml.match(/<title>([^<]+)<\/title>/)?.[1] ??
       "";
     assert(pricingTitle.includes("Free 30-Day Inbox"));
@@ -402,6 +437,10 @@ Deno.test("SEO & routing: sitemap, llms.txt, internal links, and prerendered com
     assert(pricingHtml.includes("1,000 inboxes = $1,000/mo"));
     assert(pricingHtml.includes("10,000 inboxes"));
 
+    assertEquals(
+      compareHtml.match(/<title>([^<]+)<\/title>/)?.[1],
+      "AgentMail Alternatives vs agentmail.to, Mailosaur &amp; Resend",
+    );
     assert(compareHtml.includes("AgentMail Alternatives"));
     assert(compareHtml.includes("theagentmail.net"));
     assert(compareHtml.includes("Mailosaur"));

@@ -8,7 +8,7 @@ type RouteMeta = {
 };
 
 const defaultMeta: RouteMeta = {
-  title: "AgentMail — $1/mo Open-Source Email API & MCP for AI Agents",
+  title: "AgentMail — Free 30-Day AI Email API & MCP ($1/mo, MIT)",
   description:
     "Open-source (MIT) email API & remote MCP for AI agents and QA tests. Real @theagentmail.net or custom-domain inboxes, free for 30 days, then $1/mo.",
 };
@@ -42,8 +42,7 @@ const routeMeta: Record<string, RouteMeta> = {
       "Free 30-day inbox (no card), then $1/mo per inbox & custom domain. Skip $20–$200/mo subscriptions—prepaid balance never expires. 100% MIT open source.",
   },
   "/compare": {
-    title:
-      "AgentMail Alternatives: vs agentmail.to, Mailosaur, MailSlurp & Resend",
+    title: "AgentMail Alternatives vs agentmail.to, Mailosaur & Resend",
     description:
       "Compare open-source AgentMail (theagentmail.net, $1/mo prepaid, MIT) vs agentmail.to, Mailosaur, MailSlurp & Resend ($20–$100+/mo alternatives).",
   },
