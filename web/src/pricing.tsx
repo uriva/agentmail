@@ -1,4 +1,5 @@
 import { useAuth } from "./db.ts";
+import { buildLoginHref } from "./onboardingUx.ts";
 import { getPosthog } from "./posthog.ts";
 import { planDetails } from "../../src/planData.ts";
 
@@ -58,7 +59,8 @@ const pricingFaqSchema = {
 
 const Pricing = () => {
   const { user } = useAuth();
-  const ctaHref = user ? "/app" : "/login";
+  const ctaHref = buildLoginHref(Boolean(user));
+  const paidCtaHref = buildLoginHref(Boolean(user), "paid");
 
   return (
     <div class="max-w-3xl mx-auto">
@@ -101,6 +103,9 @@ const Pricing = () => {
           >
             Start {limits.trialDays}-day free trial →
           </a>
+          <p class="text-slate-500 text-xs mt-3 text-center">
+            Requires one-time SMS check · regular email only
+          </p>
         </div>
         <div class="bg-slate-800/50 border border-blue-600 rounded-xl p-8 flex flex-col">
           <div class="text-blue-400 text-sm uppercase tracking-wide mb-2">
@@ -116,7 +121,7 @@ const Pricing = () => {
             {rental.features.map((f) => <li key={f}>{f}</li>)}
           </ul>
           <a
-            href={ctaHref}
+            href={paidCtaHref}
             onClick={() =>
               trackPricingCtaClick(
                 `Get started (${topup.priceDisplay} prepaid) →`,
@@ -126,6 +131,9 @@ const Pricing = () => {
           >
             Get started ({topup.priceDisplay} prepaid) →
           </a>
+          <p class="text-emerald-300/90 text-xs mt-3 text-center">
+            Skip SMS &amp; unlock OTP/verification emails immediately
+          </p>
           <p class="text-slate-400 text-xs mt-4">
             Need higher sending volume? Contact{" "}
             <a

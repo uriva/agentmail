@@ -2,6 +2,7 @@ import type { ComponentChildren } from "preact";
 import { CodeBlock } from "./CodeBlock.tsx";
 import { useAuth } from "./db.ts";
 import { planDetails } from "../../src/planData.ts";
+import { buildLoginHref } from "./onboardingUx.ts";
 import { getPosthog } from "./posthog.ts";
 
 const githubUrl = "https://github.com/uriva/agentmail";
@@ -102,7 +103,8 @@ const faqSchema = {
 
 const Landing = () => {
   const { user } = useAuth();
-  const ctaHref = user ? "/app" : "/login";
+  const ctaHref = buildLoginHref(Boolean(user));
+  const paidCtaHref = buildLoginHref(Boolean(user), "paid");
 
   return (
     <div class="landing-root">
@@ -148,7 +150,7 @@ const Landing = () => {
               sending, receiving, webhooks, attachments, and server-side
               read-only keys.
             </p>
-            <div class="flex flex-wrap gap-3 mb-8">
+            <div class="flex flex-wrap gap-3 mb-5">
               <a
                 href={ctaHref}
                 onClick={() => trackLandingCtaClick("hero", "Create an inbox")}
@@ -169,6 +171,26 @@ const Landing = () => {
                 class="px-6 py-3 text-slate-300 hover:text-white font-medium transition-colors font-mono text-sm flex items-center"
               >
                 Read the docs
+              </a>
+            </div>
+            <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-xs font-mono text-slate-400 mb-6">
+              <span class="text-slate-500 uppercase tracking-wider text-[11px]">
+                Built for
+              </span>
+              <span class="text-slate-200">AI Agents</span>
+              <span class="text-slate-600" aria-hidden="true">·</span>
+              <a
+                href="/guides/mcp"
+                class="text-blue-400 hover:text-blue-300 underline underline-offset-4 transition-colors"
+              >
+                Remote MCP
+              </a>
+              <span class="text-slate-600" aria-hidden="true">·</span>
+              <a
+                href="/guides/playwright-email-testing"
+                class="text-blue-400 hover:text-blue-300 underline underline-offset-4 transition-colors"
+              >
+                Playwright &amp; E2E OTP Testing
               </a>
             </div>
             <dl class="grid grid-cols-3 max-w-md gap-4 border-t border-slate-800 pt-5">
@@ -256,7 +278,18 @@ const Landing = () => {
             </div>
             <p class="px-5 pb-4 text-xs text-slate-400 leading-relaxed">
               Regular emails work free for 30 days. OTP and verification codes
-              unlock immediately with a $5 prepaid deposit (no subscription).
+              unlock immediately with a $5 prepaid deposit (no subscription).{" "}
+              <a
+                href={paidCtaHref}
+                onClick={() =>
+                  trackLandingCtaClick(
+                    "hero_otp_note",
+                    "Skip SMS with $5 prepaid",
+                  )}
+                class="text-blue-400 hover:text-blue-300 underline underline-offset-2 whitespace-nowrap"
+              >
+                Skip SMS with $5 prepaid →
+              </a>
             </p>
           </div>
         </div>
@@ -448,8 +481,8 @@ const Landing = () => {
               p: planDetails.rental.priceDisplay,
               s: planDetails.rental.periodDisplay,
               d: planDetails.rental.summary,
-              cta: "Get started",
-              href: ctaHref,
+              cta: `Get started (${planDetails.topup.priceDisplay} prepaid)`,
+              href: paidCtaHref,
               location: "pricing_mailbox",
               hot: true,
             },
@@ -458,8 +491,8 @@ const Landing = () => {
               p: planDetails.topup.priceDisplay,
               s: planDetails.topup.periodDisplay,
               d: planDetails.topup.summary,
-              cta: "See how",
-              href: "/pricing",
+              cta: "Skip SMS with $5 prepaid",
+              href: paidCtaHref,
               location: "pricing_topup",
               hot: false,
             },

@@ -7,14 +7,19 @@ import {
 } from "../web/src/mailboxAddress.ts";
 import { isHighCostSmsRegionError } from "../web/src/PhoneVerification.tsx";
 import {
+  appendSignupIntentToPath,
   buildApiKeyCurl,
+  buildLoginHref,
   buildSelfTestEmailPayload,
   buildTestEmailMailto,
   checkMessagesCurl,
   defaultOrgName,
   formatSelfTestEmailStatus,
+  hasPaidSignupIntentInSearch,
   idleSelfTestEmailState,
+  parseSignupIntent,
   phonePrefixHint,
+  resolvePostLoginPath,
   sanitizeNextPath,
   selfTestEmailButtonLabel,
   selfTestEmailSentMessage,
@@ -373,4 +378,71 @@ Deno.test("self-test email labels, status messages, and ConnectInboxPanel expans
     }),
     false,
   );
+});
+
+Deno.test("paid signup intent helpers preserve ?intent=paid across login and onboarding", () => {
+  assertEquals(parseSignupIntent(""), null);
+  assertEquals(parseSignupIntent("?intent=free"), null);
+  assertEquals(parseSignupIntent("?intent=paid"), "paid");
+  assertEquals(parseSignupIntent("?next=/app&intent=paid"), "paid");
+
+  assertEquals(buildLoginHref(false), "/login");
+  assertEquals(buildLoginHref(true), "/app");
+  assertEquals(buildLoginHref(false, "paid"), "/login?intent=paid");
+  assertEquals(buildLoginHref(true, "paid"), "/app?intent=paid");
+
+  assertEquals(hasPaidSignupIntentInSearch("?intent=paid"), true);
+  assertEquals(
+    hasPaidSignupIntentInSearch(
+      `?next=${encodeURIComponent("/app?intent=paid")}`,
+    ),
+    true,
+  );
+  assertEquals(hasPaidSignupIntentInSearch("?next=/app"), false);
+
+  assertEquals(appendSignupIntentToPath("/app", null), "/app");
+  assertEquals(appendSignupIntentToPath("/app", "paid"), "/app?intent=paid");
+  assertEquals(
+    appendSignupIntentToPath("/app?intent=paid", "paid"),
+    "/app?intent=paid",
+  );
+  assertEquals(
+    appendSignupIntentToPath("/app?tab=domains#billing", "paid"),
+    "/app?tab=domains&intent=paid#billing",
+  );
+
+  assertEquals(resolvePostLoginPath("", null), "/app");
+  assertEquals(resolvePostLoginPath("?intent=paid", null), "/app?intent=paid");
+  assertEquals(resolvePostLoginPath("", "paid"), "/app?intent=paid");
+  assertEquals(
+    resolvePostLoginPath("?next=/app?tab=domains&intent=paid", null),
+    "/app?tab=domains&intent=paid",
+  );
+  assertEquals(
+    resolvePostLoginPath("?next=https://evil.com&intent=paid", null),
+    "/app?intent=paid",
+  );
+});
+
+Deno.test("PhoneVerification prioritizes $5 prepaid on intent=paid and Dashboard hides broken + New Org", async () => {
+  const [phoneVerificationSource, dashboardSource] = await Promise.all([
+    Deno.readTextFile("web/src/PhoneVerification.tsx"),
+    Deno.readTextFile("web/src/dashboard.tsx"),
+  ]);
+
+  assert(phoneVerificationSource.includes("PaidIntentCallout"));
+  assert(phoneVerificationSource.includes('"paid_intent"'));
+  assert(phoneVerificationSource.includes("readStoredSignupIntent"));
+  assert(phoneVerificationSource.includes("clearStoredSignupIntent"));
+  assert(
+    phoneVerificationSource.indexOf("<PaidIntentCallout") <
+      phoneVerificationSource.indexOf("Or start with a free 30-day trial"),
+    "PaidIntentCallout should render above the free SMS fallback",
+  );
+
+  assert(
+    !dashboardSource.includes("+ New Org"),
+    "Dashboard OrgSwitcher should not render the broken + New Org button when user already has an org",
+  );
+  assert(dashboardSource.includes("clearStoredSignupIntent"));
 });
