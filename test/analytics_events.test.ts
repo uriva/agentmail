@@ -194,6 +194,18 @@ Deno.test("mailbox and inbound analytics include only organization and mailbox i
         },
       ],
     );
+    assertEquals(
+      events.filter((event) => event.event === "trial_verification_blocked")
+        .map((e) => e.properties),
+      [
+        {
+          org_id: trialOrgId,
+          mailbox_id: trialMailboxId,
+          accountId: trialMailboxId,
+          $groups: { organization: trialOrgId },
+        },
+      ],
+    );
     mailboxIds.push(trialMailboxId);
 
     const dashboardSource = await Deno.readTextFile(

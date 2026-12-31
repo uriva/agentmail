@@ -26,6 +26,8 @@ import {
   shouldAutoCapturePageview,
   shouldAutoCreateDefaultOrg,
   shouldExpandConnectInboxPanel,
+  shouldShowPaidIntentTopupBanner,
+  stripSignupIntentFromUrl,
   suggestMailboxLocalPart,
   testEmailBody,
   testEmailSubject,
@@ -422,6 +424,46 @@ Deno.test("paid signup intent helpers preserve ?intent=paid across login and onb
     resolvePostLoginPath("?next=https://evil.com&intent=paid", null),
     "/app?intent=paid",
   );
+
+  assertEquals(stripSignupIntentFromUrl("/app", "?intent=paid"), "/app");
+  assertEquals(
+    stripSignupIntentFromUrl("/app", "?intent=paid&tab=domains", "#billing"),
+    "/app?tab=domains#billing",
+  );
+  assertEquals(stripSignupIntentFromUrl("/app", ""), "/app");
+
+  assertEquals(
+    shouldShowPaidIntentTopupBanner({
+      hasPaidIntent: true,
+      isAdmin: false,
+      balance: 0,
+    }),
+    true,
+  );
+  assertEquals(
+    shouldShowPaidIntentTopupBanner({
+      hasPaidIntent: true,
+      isAdmin: false,
+      balance: 5,
+    }),
+    false,
+  );
+  assertEquals(
+    shouldShowPaidIntentTopupBanner({
+      hasPaidIntent: true,
+      isAdmin: true,
+      balance: 0,
+    }),
+    false,
+  );
+  assertEquals(
+    shouldShowPaidIntentTopupBanner({
+      hasPaidIntent: false,
+      isAdmin: false,
+      balance: 0,
+    }),
+    false,
+  );
 });
 
 Deno.test("PhoneVerification prioritizes $5 prepaid on intent=paid and Dashboard hides broken + New Org", async () => {
@@ -445,4 +487,8 @@ Deno.test("PhoneVerification prioritizes $5 prepaid on intent=paid and Dashboard
     "Dashboard OrgSwitcher should not render the broken + New Org button when user already has an org",
   );
   assert(dashboardSource.includes("clearStoredSignupIntent"));
+  assert(dashboardSource.includes("PaidIntentTopupBanner"));
+  assert(dashboardSource.includes('"paid_intent_banner"'));
+  assert(dashboardSource.includes("stripSignupIntentFromUrl"));
+  assert(dashboardSource.includes("shouldShowPaidIntentTopupBanner"));
 });

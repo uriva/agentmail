@@ -6,7 +6,7 @@ export type BlockReason = "trial_verification" | "outbound_spam";
 
 const blockWarningCooldownMs = 24 * 60 * 60 * 1000;
 
-const buildBlockEmail = ({
+export const buildBlockEmail = ({
   accountAddress,
   blockReason,
   detail,
@@ -25,7 +25,7 @@ An incoming signup, OTP, or account activation email${
       } was blocked on your free trial mailbox (${accountAddress}).
 
 Free trial mailboxes exclude signup and verification emails to prevent burner abuse. Keep this mailbox (releasing it does not reset your free trial) and add a one-time $5 prepaid balance (card or USDC, 5 mailbox-months at $1/mo, never expires, no subscription) in your dashboard:
-https://theagentmail.net/app
+https://theagentmail.net/app?intent=paid
 
 Once topped up, click Resend in your app and future verification emails will be delivered immediately.
 

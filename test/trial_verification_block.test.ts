@@ -1,6 +1,7 @@
-import { assertEquals } from "@std/assert";
+import { assert, assertEquals } from "@std/assert";
 import { db, id } from "../src/db.ts";
 import { deliverInboundToAccount } from "../src/handlers/inbound.ts";
+import { buildBlockEmail } from "../src/services/blockNotifier.ts";
 
 Deno.env.set("DENO_ENV", "test");
 
@@ -86,4 +87,16 @@ Deno.test("blocked trial verification emails send a safe email.blocked webhook",
   } finally {
     await server.shutdown();
   }
+});
+
+Deno.test("trial verification block notification email links directly to /app?intent=paid", () => {
+  const email = buildBlockEmail({
+    accountAddress: "bot@theagentmail.net",
+    blockReason: "trial_verification",
+    detail: "noreply@example.test",
+  });
+  assert(
+    email.text.includes("https://theagentmail.net/app?intent=paid"),
+    "Trial verification block email should deep-link to /app?intent=paid",
+  );
 });

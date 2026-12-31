@@ -1,6 +1,7 @@
 import { planDetails } from "../../src/planData.ts";
 import { CodeBlock } from "./CodeBlock.tsx";
 import { useAuth } from "./db.ts";
+import { buildLoginHref } from "./onboardingUx.ts";
 import { captureCtaClick } from "./posthog.ts";
 
 const githubUrl = "https://github.com/uriva/agentmail";
@@ -120,7 +121,8 @@ const faqSchema = {
 
 export const CompareMailSlurp = () => {
   const { user } = useAuth();
-  const ctaHref = user ? "/app" : "/login";
+  const ctaHref = buildLoginHref(Boolean(user));
+  const paidCtaHref = buildLoginHref(Boolean(user), "paid");
 
   return (
     <div class="max-w-5xl mx-auto py-6">
@@ -152,6 +154,29 @@ export const CompareMailSlurp = () => {
           expires — with HMAC webhooks, Streamable HTTP Remote MCP, read-only CI
           keys, and MIT open-source local mock mode.
         </p>
+        <div class="flex flex-wrap items-center gap-3 mt-6">
+          <a
+            href={paidCtaHref}
+            onClick={() =>
+              trackCta("Start with $5 prepaid (unlocks OTP) →", "hero", "paid")}
+            class="px-5 py-2.5 bg-blue-600 hover:bg-blue-500 text-white font-medium rounded-lg transition-colors"
+          >
+            Start with {planDetails.topup.priceDisplay} prepaid (unlocks OTP) →
+          </a>
+          <a
+            href={ctaHref}
+            onClick={() => trackCta("Try free first", "hero", "free")}
+            class="px-5 py-2.5 border border-slate-600 hover:border-slate-400 text-slate-200 font-medium rounded-lg transition-colors"
+          >
+            Try free first
+          </a>
+          <a
+            href="/guides/e2e-email-testing"
+            class="px-5 py-2.5 border border-slate-700 hover:border-slate-500 text-slate-300 font-medium rounded-lg transition-colors"
+          >
+            E2E testing guide
+          </a>
+        </div>
       </div>
 
       <div class="rounded-2xl border border-blue-500/30 bg-blue-500/[0.06] p-5 mb-10 text-sm text-slate-300 leading-relaxed">
@@ -347,11 +372,19 @@ export const CompareMailSlurp = () => {
         </p>
         <div class="flex flex-wrap gap-3 justify-center">
           <a
-            href={ctaHref}
-            onClick={() => trackCta("Create a QA inbox →", "bottom")}
+            href={paidCtaHref}
+            onClick={() =>
+              trackCta("Start with $5 prepaid →", "bottom", "paid")}
             class="px-6 py-3 bg-blue-600 hover:bg-blue-500 text-white font-medium rounded-lg transition-colors"
           >
-            Create a QA inbox →
+            Start with {planDetails.topup.priceDisplay} prepaid →
+          </a>
+          <a
+            href={ctaHref}
+            onClick={() => trackCta("Try free first", "bottom", "free")}
+            class="px-6 py-3 border border-slate-600 hover:border-slate-400 text-slate-200 font-medium rounded-lg transition-colors"
+          >
+            Try free first
           </a>
           <a
             href="/guides/e2e-email-testing"

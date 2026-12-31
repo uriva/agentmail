@@ -180,3 +180,99 @@ Deno.test("prerendered homepage, login, and self-host HTML render updated CTAs a
     "Prerendered /self-host CTA banner should render before Local mock quickstart",
   );
 });
+
+Deno.test("guide and compare pages include above-the-fold hero CTAs and route paid-only features to ?intent=paid", async () => {
+  const generalPages = [
+    "web/src/guideHermesOpenclaw.tsx",
+    "web/src/guidePython.tsx",
+    "web/src/compareAgentmailTo.tsx",
+    "web/src/compareResend.tsx",
+  ];
+  const paidFeaturePages = [
+    "web/src/guidePlaywright.tsx",
+    "web/src/guideE2eTesting.tsx",
+    "web/src/guideCustomDomains.tsx",
+    "web/src/compareMailosaur.tsx",
+    "web/src/compareMailSlurp.tsx",
+    "web/src/compareTestmail.tsx",
+  ];
+
+  const [generalSources, paidSources] = await Promise.all([
+    Promise.all(generalPages.map((p) => Deno.readTextFile(p))),
+    Promise.all(paidFeaturePages.map((p) => Deno.readTextFile(p))),
+  ]);
+
+  generalSources.forEach((src, i) => {
+    const file = generalPages[i];
+    assert(
+      src.includes('buildLoginHref(Boolean(user), "paid")'),
+      `${file} should build paidCtaHref via buildLoginHref`,
+    );
+    assert(
+      /"hero",\s*"free"/.test(src) && /"hero",\s*"paid"/.test(src),
+      `${file} should track above-the-fold hero CTAs with intent`,
+    );
+  });
+
+  paidSources.forEach((src, i) => {
+    const file = paidFeaturePages[i];
+    assert(
+      src.includes('buildLoginHref(Boolean(user), "paid")'),
+      `${file} should build paidCtaHref via buildLoginHref`,
+    );
+    assert(
+      /"hero",\s*"paid"/.test(src) && /"hero",\s*"free"/.test(src),
+      `${file} should track hero paid primary CTA and free fallback CTA`,
+    );
+    const paidIdx = src.indexOf("href={paidCtaHref}");
+    const freeIdx = src.indexOf("href={ctaHref}");
+    assert(
+      paidIdx > -1 && freeIdx > -1 && paidIdx < freeIdx,
+      `${file} should place paidCtaHref before ctaHref in the hero`,
+    );
+  });
+
+  const prerenderedPaidRoutes = [
+    "web/dist/guides/playwright-email-testing/index.html",
+    "web/dist/guides/e2e-email-testing/index.html",
+    "web/dist/guides/custom-domains/index.html",
+    "web/dist/compare/agentmail-vs-mailosaur/index.html",
+    "web/dist/compare/agentmail-vs-mailslurp/index.html",
+    "web/dist/compare/agentmail-vs-testmail/index.html",
+  ];
+  const prerenderedGeneralRoutes = [
+    "web/dist/guides/hermes-openclaw/index.html",
+    "web/dist/guides/python/index.html",
+    "web/dist/compare/agentmail-vs-agentmail-to/index.html",
+    "web/dist/compare/agentmail-vs-resend/index.html",
+  ];
+  const allDist = [...prerenderedPaidRoutes, ...prerenderedGeneralRoutes];
+  if (!(await Promise.all(allDist.map(fileExists))).every(Boolean)) return;
+
+  const [paidHtmls, generalHtmls] = await Promise.all([
+    Promise.all(prerenderedPaidRoutes.map((p) => Deno.readTextFile(p))),
+    Promise.all(prerenderedGeneralRoutes.map((p) => Deno.readTextFile(p))),
+  ]);
+
+  paidHtmls.forEach((html, i) => {
+    const file = prerenderedPaidRoutes[i];
+    const h1End = html.indexOf("</h1>");
+    const paidLinkIdx = html.indexOf('href="/login?intent=paid"', h1End);
+    assert(
+      h1End > -1 && paidLinkIdx > h1End && paidLinkIdx - h1End < 2500,
+      `${file} should render /login?intent=paid CTA immediately after the hero h1`,
+    );
+  });
+
+  generalHtmls.forEach((html, i) => {
+    const file = prerenderedGeneralRoutes[i];
+    const h1End = html.indexOf("</h1>");
+    const freeLinkIdx = html.indexOf('href="/login"', h1End);
+    const paidLinkIdx = html.indexOf('href="/login?intent=paid"', h1End);
+    assert(
+      h1End > -1 && freeLinkIdx > h1End && freeLinkIdx - h1End < 2500 &&
+        paidLinkIdx > h1End && paidLinkIdx - h1End < 2500,
+      `${file} should render above-the-fold /login and /login?intent=paid CTAs after the hero h1`,
+    );
+  });
+});

@@ -1,5 +1,7 @@
+import { planDetails } from "../../src/planData.ts";
 import { CodeBlock } from "./CodeBlock.tsx";
 import { useAuth } from "./db.ts";
+import { buildLoginHref } from "./onboardingUx.ts";
 import { captureCtaClick } from "./posthog.ts";
 
 const trackCta = captureCtaClick(
@@ -25,7 +27,8 @@ hermes skills install https://theagentmail.net`;
 
 export const GuideHermesOpenclaw = () => {
   const { user } = useAuth();
-  const ctaHref = user ? "/app" : "/login";
+  const ctaHref = buildLoginHref(Boolean(user));
+  const paidCtaHref = buildLoginHref(Boolean(user), "paid");
 
   return (
     <div class="max-w-3xl mx-auto py-6">
@@ -35,7 +38,7 @@ export const GuideHermesOpenclaw = () => {
       <h1 class="display-serif text-4xl sm:text-5xl text-white mb-4">
         Give Hermes Agent or OpenClaw a real email inbox.
       </h1>
-      <p class="text-slate-400 text-lg leading-relaxed mb-8">
+      <p class="text-slate-400 text-lg leading-relaxed mb-6">
         Connect your persistent personal agent to a dedicated{" "}
         <span class="font-mono text-slate-200">@theagentmail.net</span>{" "}
         mailbox with our official{" "}
@@ -50,6 +53,28 @@ export const GuideHermesOpenclaw = () => {
         plugin, Streamable HTTP MCP, or standard AgentSkill. Scoped per-mailbox
         keys, real-time AI spam filtering, $1/month flat, 100% MIT open source.
       </p>
+      <div class="flex flex-wrap items-center gap-3 mb-8">
+        <a
+          href={ctaHref}
+          onClick={() => trackCta("Create a free inbox →", "hero", "free")}
+          class="px-5 py-2.5 bg-blue-600 hover:bg-blue-500 text-white font-medium rounded-lg transition-colors"
+        >
+          Create a free inbox →
+        </a>
+        <a
+          href={paidCtaHref}
+          onClick={() => trackCta("Skip SMS ($5 prepaid)", "hero", "paid")}
+          class="px-5 py-2.5 border border-emerald-500/50 hover:border-emerald-400 text-emerald-300 hover:text-emerald-200 font-medium rounded-lg transition-colors"
+        >
+          Skip SMS ({planDetails.topup.priceDisplay} prepaid)
+        </a>
+        <a
+          href="/guides/mcp"
+          class="px-5 py-2.5 border border-slate-600 hover:border-slate-400 text-slate-200 font-medium rounded-lg transition-colors"
+        >
+          Remote MCP guide
+        </a>
+      </div>
 
       <div class="rounded-2xl border border-slate-700 bg-slate-900/70 p-6 mb-8 space-y-5">
         <div>

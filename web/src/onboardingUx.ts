@@ -145,6 +145,27 @@ export const clearStoredSignupIntent = (): void => {
   }
 };
 
+export const stripSignupIntentFromUrl = (
+  pathname: string,
+  search: string,
+  hash = "",
+): string => {
+  const params = new URLSearchParams(search);
+  params.delete("intent");
+  const nextSearch = params.toString();
+  return `${pathname}${nextSearch ? `?${nextSearch}` : ""}${hash}`;
+};
+
+export const shouldShowPaidIntentTopupBanner = ({
+  hasPaidIntent,
+  isAdmin,
+  balance,
+}: {
+  readonly hasPaidIntent: boolean;
+  readonly isAdmin: boolean;
+  readonly balance: number;
+}): boolean => hasPaidIntent && !isAdmin && balance <= 0;
+
 export const validatePhoneInput = (raw: string): string | null => {
   const trimmed = raw.trim();
   if (!trimmed.startsWith("+")) return phonePrefixHint;

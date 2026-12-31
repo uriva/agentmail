@@ -27,9 +27,18 @@ export const captureCtaClick = (
   event: "compare_cta_clicked" | "guide_cta_clicked",
   path: string,
 ) =>
-(label: string, location: string): void => {
+(
+  label: string,
+  location: string,
+  intent?: "free" | "paid",
+): void => {
   getPosthog().then((posthog) => {
     if (!posthog) return;
-    posthog.capture(event, { path, label, location });
+    posthog.capture(event, {
+      path,
+      label,
+      location,
+      ...(intent ? { intent } : {}),
+    });
   }).catch(() => {});
 };

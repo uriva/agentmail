@@ -1,6 +1,7 @@
 import { planDetails } from "../../src/planData.ts";
 import { CodeBlock } from "./CodeBlock.tsx";
 import { useAuth } from "./db.ts";
+import { buildLoginHref } from "./onboardingUx.ts";
 import { captureCtaClick } from "./posthog.ts";
 
 const trackCta = captureCtaClick(
@@ -86,7 +87,8 @@ const faqSchema = {
 
 export const GuideCustomDomains = () => {
   const { user } = useAuth();
-  const ctaHref = user ? "/app" : "/login";
+  const ctaHref = buildLoginHref(Boolean(user));
+  const paidCtaHref = buildLoginHref(Boolean(user), "paid");
 
   return (
     <div class="max-w-3xl mx-auto py-6">
@@ -101,13 +103,40 @@ export const GuideCustomDomains = () => {
       <h1 class="display-serif text-4xl sm:text-5xl text-white mb-4">
         Managed custom domains for ${domainPrice}/mo — zero branding footer.
       </h1>
-      <p class="text-slate-400 text-lg leading-relaxed mb-8">
+      <p class="text-slate-400 text-lg leading-relaxed mb-6">
         Put your AI agents on{" "}
         <span class="font-mono text-slate-200">@agents.yourdomain.com</span>{" "}
         with automatic Resend DKIM, SPF, and Receiving MX verification. Funded
         from the same ${minTopup} prepaid balance — up to 5 custom domains per
         organization, no platform fee, and no forced email footer.
       </p>
+      <div class="flex flex-wrap items-center gap-3 mb-8">
+        <a
+          href={paidCtaHref}
+          onClick={() =>
+            trackCta(
+              "Start with $5 prepaid (custom domains) →",
+              "hero",
+              "paid",
+            )}
+          class="px-5 py-2.5 bg-blue-600 hover:bg-blue-500 text-white font-medium rounded-lg transition-colors"
+        >
+          Start with {planDetails.topup.priceDisplay} prepaid (custom domains) →
+        </a>
+        <a
+          href={ctaHref}
+          onClick={() => trackCta("Try free first", "hero", "free")}
+          class="px-5 py-2.5 border border-slate-600 hover:border-slate-400 text-slate-200 font-medium rounded-lg transition-colors"
+        >
+          Try free first
+        </a>
+        <a
+          href="/docs#domains"
+          class="px-5 py-2.5 border border-slate-700 hover:border-slate-500 text-slate-300 font-medium rounded-lg transition-colors"
+        >
+          Domains API reference
+        </a>
+      </div>
 
       <div class="grid sm:grid-cols-3 gap-4 mb-8">
         {[
@@ -141,8 +170,8 @@ export const GuideCustomDomains = () => {
           Paid organizations (with at least the ${minTopup} prepaid deposit,
           card or USDC) can add a domain in the{" "}
           <a
-            href={ctaHref}
-            onClick={() => trackCta("dashboard", "inline")}
+            href={paidCtaHref}
+            onClick={() => trackCta("dashboard", "inline", "paid")}
             class="text-blue-400 hover:text-blue-300 underline"
           >
             dashboard
@@ -250,11 +279,19 @@ export const GuideCustomDomains = () => {
 
       <div class="flex flex-wrap gap-3">
         <a
-          href={ctaHref}
-          onClick={() => trackCta("Add a custom domain →", "bottom")}
+          href={paidCtaHref}
+          onClick={() =>
+            trackCta("Add a custom domain ($5 prepaid) →", "bottom", "paid")}
           class="px-5 py-2.5 bg-blue-600 hover:bg-blue-500 text-white font-medium rounded-lg transition-colors"
         >
-          Add a custom domain →
+          Add a custom domain ({planDetails.topup.priceDisplay} prepaid) →
+        </a>
+        <a
+          href={ctaHref}
+          onClick={() => trackCta("Try free first", "bottom", "free")}
+          class="px-5 py-2.5 border border-slate-600 hover:border-slate-400 text-slate-200 font-medium rounded-lg transition-colors"
+        >
+          Try free first
         </a>
         <a
           href="/docs#domains"

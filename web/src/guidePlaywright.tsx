@@ -1,18 +1,13 @@
 import { planDetails } from "../../src/planData.ts";
 import { CodeBlock } from "./CodeBlock.tsx";
 import { useAuth } from "./db.ts";
-import { getPosthog } from "./posthog.ts";
+import { buildLoginHref } from "./onboardingUx.ts";
+import { captureCtaClick } from "./posthog.ts";
 
-const trackCta = (label: string, location: string) => {
-  getPosthog().then((posthog) => {
-    if (!posthog) return;
-    posthog.capture("guide_cta_clicked", {
-      path: "/guides/playwright-email-testing",
-      label,
-      location,
-    });
-  }).catch(() => {});
-};
+const trackCta = captureCtaClick(
+  "guide_cta_clicked",
+  "/guides/playwright-email-testing",
+);
 
 const helperSnippet = `// tests/helpers/agentmail.ts
 const API_BASE = "https://api.theagentmail.net";
@@ -280,7 +275,8 @@ const faqSchema = {
 
 export const GuidePlaywright = () => {
   const { user } = useAuth();
-  const ctaHref = user ? "/app" : "/login";
+  const ctaHref = buildLoginHref(Boolean(user));
+  const paidCtaHref = buildLoginHref(Boolean(user), "paid");
 
   return (
     <div class="max-w-3xl mx-auto py-6">
@@ -305,15 +301,23 @@ export const GuidePlaywright = () => {
 
       <div class="flex flex-wrap items-center gap-3 mb-8">
         <a
-          href={ctaHref}
-          onClick={() => trackCta("Get free inbox →", "hero")}
+          href={paidCtaHref}
+          onClick={() =>
+            trackCta("Start with $5 prepaid (unlocks OTP) →", "hero", "paid")}
           class="px-5 py-2.5 bg-blue-600 hover:bg-blue-500 text-white font-medium rounded-lg transition-colors"
         >
-          Get free inbox →
+          Start with {planDetails.topup.priceDisplay} prepaid (unlocks OTP) →
+        </a>
+        <a
+          href={ctaHref}
+          onClick={() => trackCta("Try free first", "hero", "free")}
+          class="px-5 py-2.5 border border-slate-600 hover:border-slate-400 text-slate-200 font-medium rounded-lg transition-colors"
+        >
+          Try free first
         </a>
         <a
           href="/pricing"
-          class="px-5 py-2.5 border border-slate-600 hover:border-slate-400 text-slate-200 font-medium rounded-lg transition-colors"
+          class="px-5 py-2.5 border border-slate-700 hover:border-slate-500 text-slate-300 font-medium rounded-lg transition-colors"
         >
           See {planDetails.rental.priceDisplay}/mo pricing
         </a>
@@ -494,11 +498,19 @@ export const GuidePlaywright = () => {
         </p>
         <div class="flex flex-wrap gap-3">
           <a
-            href={ctaHref}
-            onClick={() => trackCta("Get free inbox →", "bottom")}
+            href={paidCtaHref}
+            onClick={() =>
+              trackCta("Start with $5 prepaid →", "bottom", "paid")}
             class="px-5 py-2.5 bg-blue-600 hover:bg-blue-500 text-white font-medium rounded-lg transition-colors"
           >
-            Get free inbox →
+            Start with {planDetails.topup.priceDisplay} prepaid →
+          </a>
+          <a
+            href={ctaHref}
+            onClick={() => trackCta("Try free first", "bottom", "free")}
+            class="px-5 py-2.5 border border-slate-600 hover:border-slate-400 text-slate-200 font-medium rounded-lg transition-colors"
+          >
+            Try free first
           </a>
           <a
             href="/guides/e2e-email-testing"
