@@ -86,6 +86,13 @@ export const planDetails = {
     "One mailbox is free for 30 days after phone verification (20 sends/day, 50 receives/day, up to 100 sends & 200 receives/mo; signup/OTP verification emails require a $5 deposit). Paid mailboxes ($1/mo) include 1,000 sends & 1,000 receives per month (200/day), full signup/OTP email delivery, and webhooks. Custom domains are $1/mo per domain from the same prepaid balance (up to 5 per org).",
 } as const;
 
+export const topUpUrl = "https://theagentmail.net/app";
+
+export const paymentRequiredResponse = (
+  error: string,
+  code: string,
+): Response => Response.json({ error, code, topUpUrl }, { status: 402 });
+
 export const getUtcDayStart = (d = new Date()): number =>
   Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
 

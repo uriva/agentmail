@@ -13,6 +13,12 @@ const checkoutBrandingSettings:
     display_name: "AgentMail",
     icon: { type: "url", url: "https://theagentmail.net/icon.png" },
   };
+const checkoutCustomText: Stripe.Checkout.SessionCreateParams.CustomText = {
+  submit: {
+    message:
+      "One-time $5 prepaid credit — no subscription, never expires, and unlocks verification & OTP emails right away.",
+  },
+};
 
 const stripeCell: { key: string; client: Stripe }[] = [];
 
@@ -97,6 +103,7 @@ const createTopupCheckoutSession = async ({
 
   const session = await getStripe().checkout.sessions.create({
     branding_settings: checkoutBrandingSettings,
+    custom_text: checkoutCustomText,
     customer_email: userEmail || undefined,
     client_reference_id: orgId ?? userId,
     metadata,

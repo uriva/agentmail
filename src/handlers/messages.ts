@@ -1,6 +1,12 @@
 import { decodeBase64 } from "@std/encoding/base64";
 import { db, id } from "../db.ts";
-import { getUtcDayStart, isPayingOrg, planDetails } from "../planData.ts";
+import {
+  getUtcDayStart,
+  isPayingOrg,
+  paymentRequiredResponse,
+  planDetails,
+  topUpUrl,
+} from "../planData.ts";
 import { sanitizeAttachmentFilename, withKeyedLock } from "../security.ts";
 import {
   isSharedDomainAddress,
@@ -234,13 +240,9 @@ const sendMessage = async (
 
     if (!isAdmin) {
       if (account.isFrozen || (account.expiresAt && account.expiresAt < now)) {
-        return Response.json(
-          {
-            error:
-              "Mailbox is expired or inactive. Please top up your balance.",
-            code: "ACCOUNT_EXPIRED",
-          },
-          { status: 402 },
+        return paymentRequiredResponse(
+          `Mailbox is expired or inactive. Add a one-time $5.00 prepaid balance at ${topUpUrl} to renew automatically.`,
+          "ACCOUNT_EXPIRED",
         );
       }
 
@@ -251,10 +253,15 @@ const sendMessage = async (
           now,
         );
         if (!domainBillingCheck.ok) {
-          return Response.json(
-            { error: domainBillingCheck.error, code: domainBillingCheck.code },
-            { status: domainBillingCheck.status },
-          );
+          return domainBillingCheck.status === 402
+            ? paymentRequiredResponse(
+              domainBillingCheck.error,
+              domainBillingCheck.code,
+            )
+            : Response.json(
+              { error: domainBillingCheck.error, code: domainBillingCheck.code },
+              { status: domainBillingCheck.status },
+            );
         }
       }
 

@@ -1,5 +1,10 @@
 import { db, id } from "../db.ts";
-import { isPayingOrg, planDetails } from "../planData.ts";
+import {
+  isPayingOrg,
+  paymentRequiredResponse,
+  planDetails,
+  topUpUrl,
+} from "../planData.ts";
 import { withKeyedLock } from "../security.ts";
 import { captureOrgEvent } from "../services/posthog.ts";
 import {
@@ -19,6 +24,9 @@ export const customDomainGracePeriodMs = planDetails.limits.customDomainGraceDay
   24 * 60 * 60 * 1000;
 const unverifiedReclaimMs = 24 * 60 * 60 * 1000;
 const staleUnverifiedPruneMs = 7 * 24 * 60 * 60 * 1000;
+
+const expiredDomainMessage = (domainName: string): string =>
+  `Custom domain "${domainName}" has expired and is paused ($${planDetails.limits.customDomainMonthlyCostDollars}/mo per domain). Add a one-time $5.00 prepaid balance at ${topUpUrl}.`;
 
 const validDomainPattern =
   /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
@@ -199,13 +207,9 @@ export const createDomain = async (
     const currentBalance = org.balance ?? 0;
 
     if (!isAdmin && !isPayingOrg(org)) {
-      return Response.json(
-        {
-          error:
-            "Custom domains require a paid account ($5 minimum prepaid deposit) and cost $1/month per domain.",
-          code: "PAYMENT_REQUIRED",
-        },
-        { status: 402 },
+      return paymentRequiredResponse(
+        `Custom domains require a paid account ($1/month per domain). Add a one-time $5.00 prepaid balance at ${topUpUrl}.`,
+        "PAYMENT_REQUIRED",
       );
     }
 
@@ -222,13 +226,9 @@ export const createDomain = async (
     }
 
     if (!isAdmin && currentBalance < domainPrice) {
-      return Response.json(
-        {
-          error:
-            `Custom domains cost $${domainPrice}/month. Please top up your balance.`,
-          code: "INSUFFICIENT_BALANCE",
-        },
-        { status: 402 },
+      return paymentRequiredResponse(
+        `Custom domains cost $${domainPrice}/month. Add a one-time $5.00 prepaid balance at ${topUpUrl}.`,
+        "INSUFFICIENT_BALANCE",
       );
     }
 
@@ -481,8 +481,7 @@ export const ensureVerifiedOrgDomain = async (
     return {
       ok: false,
       status: 402,
-      error:
-        `Custom domain "${domainName}" has expired and is paused. Please top up your balance ($${planDetails.limits.customDomainMonthlyCostDollars}/mo per domain).`,
+      error: expiredDomainMessage(domainName),
       code: "DOMAIN_EXPIRED",
     };
   }
@@ -513,7 +512,7 @@ export const ensureActiveCustomDomainForAddress = async (
       ok: false,
       status: 402,
       error:
-        `Custom domain "${domainName}" is no longer active. Re-add and verify it in your dashboard to resume sending.`,
+        `Custom domain "${domainName}" is no longer active. Re-add and verify it at ${topUpUrl} to resume sending.`,
       code: "DOMAIN_EXPIRED",
     };
   }
@@ -521,8 +520,7 @@ export const ensureActiveCustomDomainForAddress = async (
     return {
       ok: false,
       status: 402,
-      error:
-        `Custom domain "${domainName}" has expired and is paused. Please top up your balance ($${planDetails.limits.customDomainMonthlyCostDollars}/mo per domain).`,
+      error: expiredDomainMessage(domainName),
       code: "DOMAIN_EXPIRED",
     };
   }

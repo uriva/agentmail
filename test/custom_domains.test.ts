@@ -182,7 +182,14 @@ Deno.test("Custom domains: paid gating, validation, DNS verification, mailbox cr
         }),
       );
       assertEquals(res.status, 402);
-      assertEquals((await res.json()).code, "PAYMENT_REQUIRED");
+      const body = await res.json();
+      assertEquals(body.code, "PAYMENT_REQUIRED");
+      assertEquals(body.topUpUrl, "https://theagentmail.net/app");
+      assert(
+        body.error.includes(
+          "Add a one-time $5.00 prepaid balance at https://theagentmail.net/app",
+        ),
+      );
     });
 
     await t.step("rejects invalid, core, and public email provider domains", async () => {
@@ -231,7 +238,14 @@ Deno.test("Custom domains: paid gating, validation, DNS verification, mailbox cr
         }),
       );
       assertEquals(res.status, 402);
-      assertEquals((await res.json()).code, "INSUFFICIENT_BALANCE");
+      const body = await res.json();
+      assertEquals(body.code, "INSUFFICIENT_BALANCE");
+      assertEquals(body.topUpUrl, "https://theagentmail.net/app");
+      assert(
+        body.error.includes(
+          "Add a one-time $5.00 prepaid balance at https://theagentmail.net/app",
+        ),
+      );
 
       // Restore $5 balance for subsequent steps
       await db.transact([
@@ -590,7 +604,14 @@ Deno.test("Custom domains: paid gating, validation, DNS verification, mailbox cr
         }),
       );
       assertEquals(blockedBoxRes.status, 402);
-      assertEquals((await blockedBoxRes.json()).code, "DOMAIN_EXPIRED");
+      const blockedBoxBody = await blockedBoxRes.json();
+      assertEquals(blockedBoxBody.code, "DOMAIN_EXPIRED");
+      assertEquals(blockedBoxBody.topUpUrl, "https://theagentmail.net/app");
+      assert(
+        blockedBoxBody.error.includes(
+          "Add a one-time $5.00 prepaid balance at https://theagentmail.net/app",
+        ),
+      );
 
       const blockedSendRes = await handleRequest(
         new Request(`https://api.theagentmail.net/v1/accounts/${box.id}/messages`, {
@@ -607,7 +628,14 @@ Deno.test("Custom domains: paid gating, validation, DNS verification, mailbox cr
         }),
       );
       assertEquals(blockedSendRes.status, 402);
-      assertEquals((await blockedSendRes.json()).code, "DOMAIN_EXPIRED");
+      const blockedSendBody = await blockedSendRes.json();
+      assertEquals(blockedSendBody.code, "DOMAIN_EXPIRED");
+      assertEquals(blockedSendBody.topUpUrl, "https://theagentmail.net/app");
+      assert(
+        blockedSendBody.error.includes(
+          "Add a one-time $5.00 prepaid balance at https://theagentmail.net/app",
+        ),
+      );
 
       const pausedInboundBody = JSON.stringify({
         from: "recipient@example.org",
