@@ -21,6 +21,7 @@ import {
   buildApiKeyCurl,
   buildSelfTestEmailPayload,
   buildTestEmailMailto,
+  clearStoredSignupIntent,
   defaultOrgName,
   formatSelfTestEmailStatus,
   idleSelfTestEmailState,
@@ -2754,15 +2755,11 @@ const OrgSwitcher = ({
   orgs,
   selectedOrgId,
   onSelect,
-  onCreateOrg,
-  creatingOrg,
   userToken,
 }: {
   orgs: { id: string; name: string }[];
   selectedOrgId: string | null;
   onSelect: (orgId: string) => void;
-  onCreateOrg: () => void;
-  creatingOrg: boolean;
   userToken: string;
 }) => {
   const [editing, setEditing] = useState(false);
@@ -2857,15 +2854,6 @@ const OrgSwitcher = ({
             {orgs[0].name}
           </h1>
         )}
-      {!editing && (
-        <button
-          onClick={onCreateOrg}
-          disabled={creatingOrg}
-          class="text-xs px-3 py-1.5 bg-slate-700 hover:bg-slate-600 disabled:bg-slate-800 text-slate-300 rounded-lg transition-colors"
-        >
-          {creatingOrg ? "Creating..." : "+ New Org"}
-        </button>
-      )}
     </div>
   );
 };
@@ -2876,7 +2864,6 @@ const Dashboard = () => {
   const [creatingOrg, setCreatingOrg] = useState(false);
   const [orgError, setOrgError] = useState<string | null>(null);
   const [newOrgName, setNewOrgName] = useState("");
-  const [showNewOrgForm, setShowNewOrgForm] = useState(false);
   const [balanceRefreshKey, setBalanceRefreshKey] = useState(0);
   const [requestedDomain, setRequestedDomain] = useState<
     { name: string; nonce: number } | undefined
@@ -2979,6 +2966,20 @@ const Dashboard = () => {
   );
 
   const orgs = data?.organizations ?? [];
+  const hasPaidOrg = hasPaidOrgStatus ||
+    orgs.some((
+      o: {
+        admin?: boolean;
+        balance?: number;
+        processedCheckoutSessions?: unknown;
+      },
+    ) => Boolean(o.admin) || isPayingOrg(o));
+
+  useEffect(() => {
+    if (phoneVerified === true || hasPaidOrg) {
+      clearStoredSignupIntent();
+    }
+  }, [phoneVerified, hasPaidOrg]);
 
   // Auto-select first org if none selected
   const activeOrgId =
@@ -3015,7 +3016,6 @@ const Dashboard = () => {
       }
       const { data: orgData } = await res.json();
       setSelectedOrgId(orgData.id);
-      setShowNewOrgForm(false);
       setNewOrgName("");
     } catch (e: unknown) {
       setOrgError(e instanceof Error ? e.message : "Unknown error");
@@ -3083,11 +3083,6 @@ const Dashboard = () => {
       </div>
     );
   }
-
-  const hasPaidOrg = hasPaidOrgStatus ||
-    orgs.some((o: { admin?: boolean; balance?: number; processedCheckoutSessions?: unknown }) =>
-      Boolean(o.admin) || isPayingOrg(o)
-    );
 
   if (phoneVerified === false && !hasPaidOrg) {
     return (
@@ -3187,8 +3182,6 @@ const Dashboard = () => {
           orgs={orgs}
           selectedOrgId={activeOrgId}
           onSelect={setSelectedOrgId}
-          onCreateOrg={() => setShowNewOrgForm(!showNewOrgForm)}
-          creatingOrg={creatingOrg}
           userToken={userToken}
         />
         <p class="text-slate-400 text-sm mt-1">
@@ -3201,36 +3194,6 @@ const Dashboard = () => {
           message={checkoutSyncError}
           onDismiss={() => setCheckoutSyncError(null)}
         />
-      )}
-
-      {showNewOrgForm && (
-        <Card title="Create Organization">
-          <div class="flex gap-2">
-            <input
-              type="text"
-              value={newOrgName}
-              onInput={(e: Event) =>
-                setNewOrgName((e.target as HTMLInputElement).value)}
-              placeholder="Organization name"
-              class="flex-1 bg-slate-900 border border-slate-700 text-white text-sm rounded-lg px-3 py-2 placeholder-slate-500 focus:border-blue-500 focus:outline-none"
-            />
-            <button
-              onClick={handleCreateOrg}
-              disabled={creatingOrg}
-              class="px-4 py-2 bg-blue-600 hover:bg-blue-500 disabled:bg-slate-700 disabled:text-slate-500 text-white text-sm font-medium rounded-lg transition-colors flex-shrink-0 flex items-center justify-center gap-2"
-            >
-              {creatingOrg && <Spinner />}
-              <span>{creatingOrg ? "Creating..." : "Create"}</span>
-            </button>
-            <button
-              onClick={() => setShowNewOrgForm(false)}
-              class="px-4 py-2 bg-slate-700 hover:bg-slate-600 text-white text-sm rounded-lg transition-colors"
-            >
-              Cancel
-            </button>
-          </div>
-          {orgError && <div class="mt-2 text-red-400 text-sm">{orgError}</div>}
-        </Card>
       )}
 
       {activeOrgId && (

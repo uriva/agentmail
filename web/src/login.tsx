@@ -7,7 +7,14 @@ import {
   validateSignupEmail,
 } from "../../src/signupEmail.ts";
 import { auth, useAuth } from "./db.ts";
-import { resendCooldownSeconds, sanitizeNextPath } from "./onboardingUx.ts";
+import {
+  hasPaidSignupIntentInSearch,
+  readStoredSignupIntent,
+  resendCooldownSeconds,
+  resolvePostLoginPath,
+  sanitizeNextPath,
+  storeSignupIntent,
+} from "./onboardingUx.ts";
 import { getPosthog } from "./posthog.ts";
 
 export { sanitizeNextPath };
@@ -127,7 +134,7 @@ const captureLoginEvent = (
 };
 
 const readNextPath = (): string =>
-  sanitizeNextPath(new URLSearchParams(window.location.search).get("next"));
+  resolvePostLoginPath(window.location.search, readStoredSignupIntent());
 
 export const Login = () => {
   const { user } = useAuth();
@@ -140,6 +147,12 @@ export const Login = () => {
   const [notice, setNotice] = useState("");
   const [loading, setLoading] = useState(false);
   const [resendCooldown, setResendCooldown] = useState(0);
+  const hasPaidIntent = typeof window !== "undefined" &&
+    hasPaidSignupIntentInSearch(window.location.search);
+
+  useEffect(() => {
+    if (hasPaidIntent) storeSignupIntent("paid");
+  }, [hasPaidIntent]);
 
   useEffect(() => {
     if (user) route(readNextPath(), true);
@@ -219,13 +232,22 @@ export const Login = () => {
     <div class="flex items-center justify-center min-h-[60vh]">
       <div class="w-full max-w-sm bg-slate-800 rounded-xl p-8 border border-slate-700">
         <h1 class="text-2xl font-bold text-white leading-tight mb-2">
-          Sign in or create your free inbox
+          {hasPaidIntent
+            ? "Sign in to add your $5 prepaid balance"
+            : "Sign in or create your free inbox"}
         </h1>
         <p class="text-slate-400 text-sm mb-3">
-          Free 30-day trial, no card required. Enter your email to get a
-          one-time code.
+          {hasPaidIntent
+            ? "Enter your email for a one-time code, then continue directly to Stripe Checkout."
+            : "Free 30-day trial, no card required. Enter your email to get a one-time code."}
         </p>
-        <p class="text-xs text-slate-400 leading-relaxed mb-6 rounded-lg border border-slate-700/80 bg-slate-900/50 px-3 py-2">
+        <p
+          class={`text-xs leading-relaxed mb-6 rounded-lg border px-3 py-2 ${
+            hasPaidIntent
+              ? "border-emerald-500/50 bg-emerald-950/40 text-emerald-100"
+              : "border-slate-700/80 bg-slate-900/50 text-slate-400"
+          }`}
+        >
           A $5 prepaid deposit skips SMS verification and unlocks
           OTP/verification emails right away (no subscription).
         </p>

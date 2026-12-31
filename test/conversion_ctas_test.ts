@@ -10,16 +10,57 @@ const fileExists = async (path: string): Promise<boolean> => {
 };
 
 Deno.test("homepage, login, and self-host sources wire up conversion CTAs and prepaid clarity", async () => {
-  const [landingSource, loginSource, selfHostSource] = await Promise.all([
+  const [
+    landingSource,
+    loginSource,
+    selfHostSource,
+    pricingSource,
+    docsSource,
+    compareSource,
+  ] = await Promise.all([
     Deno.readTextFile("web/src/landing.tsx"),
     Deno.readTextFile("web/src/login.tsx"),
     Deno.readTextFile("web/src/selfHost.tsx"),
+    Deno.readTextFile("web/src/pricing.tsx"),
+    Deno.readTextFile("web/src/docs.tsx"),
+    Deno.readTextFile("web/src/compare.tsx"),
   ]);
 
   assert(landingSource.includes('posthog.capture("landing_cta_clicked"'));
   assert(
     /cta:\s*"Start free",\s*\n\s*href:\s*ctaHref/.test(landingSource),
     'Free trial "Start free" card should route directly to ctaHref (/login for guests)',
+  );
+  assert(
+    landingSource.includes("href: paidCtaHref") &&
+      landingSource.includes('buildLoginHref(Boolean(user), "paid")'),
+    "Homepage paid CTAs should preserve ?intent=paid",
+  );
+  assert(
+    landingSource.includes("AI Agents") &&
+      landingSource.includes('href="/guides/mcp"') &&
+      landingSource.includes('href="/guides/playwright-email-testing"'),
+    "Homepage hero should surface AI Agents, Remote MCP, and Playwright E2E OTP Testing links",
+  );
+  assert(
+    landingSource.indexOf("Playwright &amp; E2E OTP Testing") <
+      landingSource.indexOf("01 — How it works"),
+    "Homepage use-case bar should appear above the fold in the hero",
+  );
+  assert(
+    pricingSource.includes('buildLoginHref(Boolean(user), "paid")') &&
+      pricingSource.includes("href={paidCtaHref}"),
+    "/pricing paid plan CTA should preserve ?intent=paid",
+  );
+  assert(
+    docsSource.includes('buildLoginHref(Boolean(user), "paid")') &&
+      docsSource.includes("href={paidCtaHref}"),
+    "/docs top CTA banner should include $5 prepaid (skip SMS) path",
+  );
+  assert(
+    compareSource.includes('buildLoginHref(Boolean(user), "paid")') &&
+      compareSource.includes("href={paidCtaHref}"),
+    "/compare hero should include $5 prepaid (skip SMS) path",
   );
   assert(
     landingSource.includes("481516") &&
@@ -57,11 +98,21 @@ Deno.test("prerendered homepage, login, and self-host HTML render updated CTAs a
     "web/dist/index.html",
     "web/dist/login/index.html",
     "web/dist/self-host/index.html",
+    "web/dist/pricing/index.html",
+    "web/dist/docs/index.html",
+    "web/dist/compare/index.html",
   ];
   const allBuilt = (await Promise.all(files.map(fileExists))).every(Boolean);
   if (!allBuilt) return;
 
-  const [homeHtml, loginHtml, selfHostHtml] = await Promise.all(
+  const [
+    homeHtml,
+    loginHtml,
+    selfHostHtml,
+    pricingHtml,
+    docsHtml,
+    compareHtml,
+  ] = await Promise.all(
     files.map((file) => Deno.readTextFile(file)),
   );
 
@@ -72,6 +123,28 @@ Deno.test("prerendered homepage, login, and self-host HTML render updated CTAs a
   assert(
     !/<a[^>]*href="\/pricing"[^>]*>Start free<\/a>/.test(homeHtml),
     'Prerendered homepage "Start free" button must not link to /pricing',
+  );
+  assert(
+    homeHtml.includes('href="/login?intent=paid"'),
+    "Prerendered homepage paid CTAs should link to /login?intent=paid",
+  );
+  assert(
+    homeHtml.includes("Playwright &amp; E2E OTP Testing") &&
+      homeHtml.indexOf("Playwright &amp; E2E OTP Testing") <
+        homeHtml.indexOf("01 — How it works"),
+    "Prerendered homepage should render hero use-case links above the fold",
+  );
+  assert(
+    pricingHtml.includes('href="/login?intent=paid"'),
+    "Prerendered /pricing paid CTA should link to /login?intent=paid",
+  );
+  assert(
+    docsHtml.includes('href="/login?intent=paid"'),
+    "Prerendered /docs top banner should include /login?intent=paid CTA",
+  );
+  assert(
+    compareHtml.includes('href="/login?intent=paid"'),
+    "Prerendered /compare hero should include /login?intent=paid CTA",
   );
   assert(
     homeHtml.includes("481516") &&

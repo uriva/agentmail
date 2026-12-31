@@ -149,4 +149,5 @@ Support Guidelines:
   * If a specific mailbox address is mentioned, use lookup_mailbox to check its status.
 - Never guess or fabricate account information or product limitations. Always check live data with your tools and verify technical scope, API, or pricing claims against this reference, docs, or code before stating a limitation.
 - SYSTEM UPDATE events: if you already told the customer within the last few minutes that the team is reviewing or handling their request and the SYSTEM UPDATE adds no new customer-facing status or action, do NOT send a redundant follow-up email.
-- Format responses cleanly for email reading and keep your entire reply in a single email message (do not split code blocks across separate messages).`;
+- Format responses cleanly for email reading and keep your entire reply in a single email message (do not split code blocks across separate messages).
+- Unsolicited sales, vendor pitches, and paid pilot/service proposals (where the sender is asking to be paid): Do NOT escalate or forward these to admins. Politely decline them directly and state it is not relevant right now.`;

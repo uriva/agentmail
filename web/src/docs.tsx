@@ -1,5 +1,6 @@
 import { CodeBlock } from "./CodeBlock.tsx";
 import { useAuth } from "./db.ts";
+import { buildLoginHref } from "./onboardingUx.ts";
 import { getPosthog } from "./posthog.ts";
 import { planDetails } from "../../src/planData.ts";
 
@@ -72,7 +73,8 @@ const TocLink = ({ href, children }: { href: string; children: string }) => (
 
 const Docs = () => {
   const { user } = useAuth();
-  const ctaHref = user ? "/app" : "/login";
+  const ctaHref = buildLoginHref(Boolean(user));
+  const paidCtaHref = buildLoginHref(Boolean(user), "paid");
 
   return (
     <div class="max-w-3xl mx-auto">
@@ -97,19 +99,30 @@ const Docs = () => {
             Ready to test the REST API or Remote MCP?
           </p>
           <p class="text-slate-400 text-xs mt-1">
-            Start with a free {planDetails.limits.trialDays}-day{" "}
+            Free {planDetails.limits.trialDays}-day{" "}
             <span class="font-mono text-slate-200">@theagentmail.net</span>{" "}
-            inbox (no card required), then {planDetails.rental.priceDisplay}/mo
-            flat.
+            trial (SMS check), or skip SMS &amp; unlock OTP emails right away
+            with {planDetails.topup.priceDisplay} prepaid (
+            {planDetails.rental.priceDisplay}/mo flat).
           </p>
         </div>
-        <a
-          href={ctaHref}
-          onClick={() => trackDocsCtaClick("Get a free 30-day inbox →", "hero")}
-          class="shrink-0 text-center px-4 py-2.5 bg-blue-600 hover:bg-blue-500 text-white text-sm font-medium rounded-lg transition-colors"
-        >
-          Get a free 30-day inbox →
-        </a>
+        <div class="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0">
+          <a
+            href={ctaHref}
+            onClick={() =>
+              trackDocsCtaClick("Get a free 30-day inbox →", "hero")}
+            class="text-center px-4 py-2.5 bg-blue-600 hover:bg-blue-500 text-white text-sm font-medium rounded-lg transition-colors"
+          >
+            Get a free 30-day inbox →
+          </a>
+          <a
+            href={paidCtaHref}
+            onClick={() => trackDocsCtaClick("Skip SMS ($5 prepaid)", "hero")}
+            class="text-center px-4 py-2.5 border border-emerald-500/50 hover:border-emerald-400 text-emerald-300 hover:text-emerald-200 text-sm font-medium rounded-lg transition-colors"
+          >
+            Skip SMS ({planDetails.topup.priceDisplay} prepaid)
+          </a>
+        </div>
       </div>
 
     {/* Table of contents */}

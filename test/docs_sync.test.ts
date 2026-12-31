@@ -187,7 +187,13 @@ Deno.test("Docs sync: MCP tool catalog, read-only scope, webhook retries, mock m
     assert(content.includes("dev:mock"), `${label} missing deno task dev:mock`);
   }
 
-  // 5. Core plan numbers stay aligned with planData.ts
+  // 5. Core plan numbers and support prompt guidelines stay aligned with planData.ts
+  assert(
+    supportPrompt.includes(
+      "Unsolicited sales, vendor pitches, and paid pilot/service proposals (where the sender is asking to be paid): Do NOT escalate or forward these to admins. Politely decline them directly and state it is not relevant right now.",
+    ),
+    "supportPrompt must include the vendor/paid-pilot pitch decline guideline",
+  );
   const expectedPrice = planDetails.rental.priceDisplay;
   const expectedTopup = planDetails.topup.priceDisplay;
   const expectedTrialDays = `${planDetails.limits.trialDays} days`;

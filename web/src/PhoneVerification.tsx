@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import {
+  clearStoredSignupIntent,
+  parseSignupIntent,
   phonePrefixHint,
+  readStoredSignupIntent,
   resendCooldownSeconds,
+  storeSignupIntent,
   validatePhoneInput,
 } from "./onboardingUx.ts";
 import { getPosthog } from "./posthog.ts";
@@ -14,6 +18,7 @@ const API_BASE: string = import.meta.env?.VITE_API_BASE_URL ?? "";
 export type SkipSmsSource =
   | "blocked_region"
   | "error_banner"
+  | "paid_intent"
   | "secondary_link";
 
 const highCostSmsRegionPattern =
@@ -48,6 +53,40 @@ const capturePhoneEvent = (
     posthog.capture(event, properties);
   });
 };
+
+const PaidIntentCallout = ({
+  disabled,
+  skippingWithDeposit,
+  onSkipWithDeposit,
+}: {
+  disabled: boolean;
+  skippingWithDeposit: boolean;
+  onSkipWithDeposit: () => void;
+}) => (
+  <div class="mb-5 p-4 bg-emerald-950/50 border-2 border-emerald-500/60 rounded-xl shadow-md shadow-emerald-950/30">
+    <div class="text-sm font-semibold text-white mb-1.5">
+      Add $5 prepaid deposit (skip SMS)
+    </div>
+    <p class="text-xs text-emerald-100/90 leading-relaxed mb-3.5">
+      Skip SMS verification and unlock signup, OTP, and activation emails
+      immediately. 100% goes into your balance (5 inbox-months at $1/mo, no
+      subscription).
+    </p>
+    <button
+      type="button"
+      onClick={onSkipWithDeposit}
+      disabled={disabled}
+      class="w-full py-2.5 px-4 bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-600 disabled:cursor-not-allowed text-white rounded-lg font-semibold text-sm transition-colors shadow-sm"
+    >
+      {skippingWithDeposit
+        ? "Opening Stripe Checkout..."
+        : "Continue with $5 prepaid deposit (skip SMS)"}
+    </button>
+    <p class="text-[11px] text-emerald-200/75 text-center mt-2">
+      One-time payment via card or USDC &middot; never expires
+    </p>
+  </div>
+);
 
 const BlockedRegionCallout = ({
   disabled,
@@ -99,22 +138,35 @@ export const PhoneVerification = ({
   const [loading, setLoading] = useState(false);
   const [resendCooldown, setResendCooldown] = useState(0);
   const [skippingWithDeposit, setSkippingWithDeposit] = useState(false);
+  const [paidIntent, setPaidIntent] = useState(
+    () =>
+      typeof window !== "undefined" &&
+      (parseSignupIntent(window.location.search) === "paid" ||
+        readStoredSignupIntent() === "paid"),
+  );
   const [checkoutCancelled, setCheckoutCancelled] = useState(
     () =>
+      typeof window !== "undefined" &&
       new URLSearchParams(window.location.search).get("checkout") ===
         "cancelled",
   );
   const viewedRef = useRef(false);
 
   useEffect(() => {
+    const urlHasPaidIntent =
+      parseSignupIntent(window.location.search) === "paid";
+    if (urlHasPaidIntent) storeSignupIntent("paid");
     if (!viewedRef.current) {
       viewedRef.current = true;
-      capturePhoneEvent("phone_verification_viewed");
+      capturePhoneEvent(
+        "phone_verification_viewed",
+        paidIntent ? { intent: "paid" } : undefined,
+      );
       if (checkoutCancelled) {
         capturePhoneEvent("checkout_cancelled", { source: "skip_sms" });
       }
     }
-    if (checkoutCancelled) {
+    if (checkoutCancelled || urlHasPaidIntent) {
       window.history.replaceState({}, "", window.location.pathname);
     }
   }, []);
@@ -203,6 +255,8 @@ export const PhoneVerification = ({
         setError(data.error || "Failed to send SMS code");
         return;
       }
+      clearStoredSignupIntent();
+      setPaidIntent(false);
       setStep("code");
       setResendCooldown(resendCooldownSeconds);
       if (isResend) {
@@ -246,6 +300,7 @@ export const PhoneVerification = ({
         setError(data.error || "Invalid verification code");
         return;
       }
+      clearStoredSignupIntent();
       onVerified();
     } catch (e) {
       capturePhoneEvent("phone_verify_failed", { code: "NETWORK_ERROR" });
@@ -255,27 +310,43 @@ export const PhoneVerification = ({
     }
   };
 
+  const showPaidFirst = paidIntent && !blockedRegion && step === "phone";
+
   return (
     <div class="flex items-center justify-center min-h-[60vh]">
       <div class="w-full max-w-md bg-slate-800 rounded-xl p-8 border border-slate-700">
         <div class="flex items-center space-x-3 mb-4">
-          <div class="w-10 h-10 rounded-full bg-blue-500/20 text-blue-400 flex items-center justify-center font-bold text-lg">
-            📱
+          <div
+            class={`w-10 h-10 rounded-full flex items-center justify-center font-bold text-lg ${
+              showPaidFirst
+                ? "bg-emerald-500/20 text-emerald-400"
+                : "bg-blue-500/20 text-blue-400"
+            }`}
+          >
+            {showPaidFirst ? "$5" : "📱"}
           </div>
           <div>
-            <h1 class="text-xl font-bold text-white">Unlock Your Free Inbox</h1>
+            <h1 class="text-xl font-bold text-white">
+              {showPaidFirst
+                ? "Start With $5 Prepaid"
+                : "Unlock Your Free Inbox"}
+            </h1>
             <p class="text-xs text-slate-400">
-              One-time SMS check (~15 seconds, no card required)
+              {showPaidFirst
+                ? "Skip SMS & unlock verification/OTP emails immediately"
+                : "One-time SMS check (~15 seconds, no card required)"}
             </p>
           </div>
         </div>
 
-        <div class="mb-4 p-3 bg-slate-900/70 border border-slate-700/80 rounded-lg text-xs text-slate-300 leading-relaxed">
-          We verify one real mobile number per account to keep{" "}
-          <span class="font-mono text-white">@theagentmail.net</span>{" "}
-          spam-free and deliverable for every agent. Never used for marketing or
-          shared.
-        </div>
+        {!showPaidFirst && (
+          <div class="mb-4 p-3 bg-slate-900/70 border border-slate-700/80 rounded-lg text-xs text-slate-300 leading-relaxed">
+            We verify one real mobile number per account to keep{" "}
+            <span class="font-mono text-white">@theagentmail.net</span>{" "}
+            spam-free and deliverable for every agent. Never used for marketing
+            or shared.
+          </div>
+        )}
 
         {checkoutCancelled && (
           <div class="mb-4 p-3 bg-slate-900/70 border border-slate-700 rounded-lg text-slate-300 text-sm flex items-center justify-between gap-3">
@@ -290,6 +361,14 @@ export const PhoneVerification = ({
           </div>
         )}
 
+        {showPaidFirst && (
+          <PaidIntentCallout
+            disabled={loading || skippingWithDeposit}
+            skippingWithDeposit={skippingWithDeposit}
+            onSkipWithDeposit={() => startSkipPhoneDeposit("paid_intent")}
+          />
+        )}
+
         {blockedRegion && (
           <BlockedRegionCallout
             disabled={loading || skippingWithDeposit}
@@ -301,7 +380,7 @@ export const PhoneVerification = ({
         {error && (
           <div class="mb-4 p-3 bg-red-900/30 border border-red-700 rounded-lg text-red-300 text-sm">
             <p>{error}</p>
-            {!blockedRegion && (
+            {!blockedRegion && !showPaidFirst && (
               <button
                 type="button"
                 onClick={() => startSkipPhoneDeposit("error_banner")}
@@ -324,7 +403,23 @@ export const PhoneVerification = ({
 
         {step === "phone"
           ? (
-            <div>
+            <div
+              class={showPaidFirst ? "pt-5 border-t border-slate-700/80" : ""}
+            >
+              {showPaidFirst && (
+                <div class="mb-3">
+                  <div class="text-xs font-medium text-slate-300 mb-1">
+                    Or start with a free 30-day trial (SMS check)
+                  </div>
+                  <p class="text-xs text-slate-400 leading-relaxed">
+                    Verify one mobile number for a free 30-day{" "}
+                    <span class="font-mono text-slate-200">
+                      @theagentmail.net
+                    </span>{" "}
+                    inbox (OTP/signup emails stay blocked until you top up $5).
+                  </p>
+                </div>
+              )}
               <label class="block text-sm text-slate-300 mb-1">
                 {blockedRegion
                   ? "Or try a different mobile number"
@@ -351,7 +446,7 @@ export const PhoneVerification = ({
                 onClick={() => sendPhoneCode(false)}
                 disabled={loading || !phone}
                 class={`w-full py-2 px-4 disabled:bg-slate-600 disabled:cursor-not-allowed text-white rounded-lg font-medium transition-colors ${
-                  blockedRegion
+                  blockedRegion || showPaidFirst
                     ? "bg-slate-700 hover:bg-slate-600 text-sm"
                     : "bg-blue-600 hover:bg-blue-500"
                 }`}
@@ -360,6 +455,8 @@ export const PhoneVerification = ({
                   ? "Sending SMS..."
                   : blockedRegion
                   ? "Try Another Number"
+                  : showPaidFirst
+                  ? "Send SMS Code for Free Trial"
                   : "Send One-Time Code"}
               </button>
               <p class="text-xs text-slate-400 mt-4 leading-relaxed">
@@ -434,7 +531,7 @@ export const PhoneVerification = ({
             </div>
           )}
 
-        {!blockedRegion && (
+        {!blockedRegion && !showPaidFirst && (
           <div class="mt-6 pt-5 border-t border-slate-700/80">
             <div class="text-xs font-medium text-slate-300 mb-1.5">
               Prefer not to share a phone number?

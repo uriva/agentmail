@@ -2,6 +2,10 @@ import { reservedMailboxKeywords } from "./mailboxAddress.ts";
 
 export type ApiKeyScope = "read_write" | "read";
 
+export type SignupIntent = "paid";
+
+export const signupIntentStorageKey = "agentmail_signup_intent";
+
 export type SendEmailPayload = {
   readonly to: readonly string[];
   readonly subject: string;
@@ -52,6 +56,93 @@ export const sanitizeNextPath = (raw: string | null | undefined): string => {
       !trimmed.includes("://")
     ? trimmed
     : "/app";
+};
+
+export const parseSignupIntent = (
+  search: string | null | undefined,
+): SignupIntent | null =>
+  new URLSearchParams(search ?? "").get("intent") === "paid" ? "paid" : null;
+
+const parsePathIntent = (path: string): SignupIntent | null => {
+  const queryStart = path.indexOf("?");
+  if (queryStart === -1) return null;
+  const hashStart = path.indexOf("#", queryStart);
+  return parseSignupIntent(
+    hashStart === -1
+      ? path.slice(queryStart)
+      : path.slice(queryStart, hashStart),
+  );
+};
+
+export const buildLoginHref = (
+  isAuthenticated: boolean,
+  intent?: SignupIntent,
+): string => {
+  const base = isAuthenticated ? "/app" : "/login";
+  return intent === "paid" ? `${base}?intent=paid` : base;
+};
+
+export const hasPaidSignupIntentInSearch = (
+  search: string | null | undefined,
+): boolean => {
+  const params = new URLSearchParams(search ?? "");
+  return parseSignupIntent(search) === "paid" ||
+    parsePathIntent(sanitizeNextPath(params.get("next"))) === "paid";
+};
+
+export const appendSignupIntentToPath = (
+  path: string,
+  intent: SignupIntent | null,
+): string => {
+  if (intent !== "paid" || parsePathIntent(path) === "paid") return path;
+  const hashIndex = path.indexOf("#");
+  const withoutHash = hashIndex === -1 ? path : path.slice(0, hashIndex);
+  const hash = hashIndex === -1 ? "" : path.slice(hashIndex);
+  const separator = withoutHash.includes("?") ? "&" : "?";
+  return `${withoutHash}${separator}intent=paid${hash}`;
+};
+
+export const resolvePostLoginPath = (
+  search: string | null | undefined,
+  storedIntent?: SignupIntent | null,
+): string => {
+  const params = new URLSearchParams(search ?? "");
+  const nextPath = sanitizeNextPath(params.get("next"));
+  const intent = parseSignupIntent(search) ??
+    parsePathIntent(nextPath) ??
+    (storedIntent ?? null);
+  return appendSignupIntentToPath(nextPath, intent);
+};
+
+export const readStoredSignupIntent = (): SignupIntent | null => {
+  try {
+    return typeof sessionStorage !== "undefined" &&
+        sessionStorage.getItem(signupIntentStorageKey) === "paid"
+      ? "paid"
+      : null;
+  } catch {
+    return null;
+  }
+};
+
+export const storeSignupIntent = (intent: SignupIntent): void => {
+  try {
+    if (typeof sessionStorage !== "undefined") {
+      sessionStorage.setItem(signupIntentStorageKey, intent);
+    }
+  } catch {
+    // Ignore storage quota or privacy-mode errors
+  }
+};
+
+export const clearStoredSignupIntent = (): void => {
+  try {
+    if (typeof sessionStorage !== "undefined") {
+      sessionStorage.removeItem(signupIntentStorageKey);
+    }
+  } catch {
+    // Ignore storage privacy-mode errors
+  }
 };
 
 export const validatePhoneInput = (raw: string): string | null => {
