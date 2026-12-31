@@ -745,6 +745,8 @@ export const deliverInboundToAccount = async ({
 
   if (isTrialVerificationBlocked) {
     captureOrgEvent(orgId, "trial_verification_blocked", {
+      org_id: orgId,
+      mailbox_id: account.id,
       accountId: account.id,
     });
     captureOrgEvent(orgId, "trial_email_blocked", {

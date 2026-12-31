@@ -1,5 +1,7 @@
+import { planDetails } from "../../src/planData.ts";
 import { CodeBlock } from "./CodeBlock.tsx";
 import { useAuth } from "./db.ts";
+import { buildLoginHref } from "./onboardingUx.ts";
 import { captureCtaClick } from "./posthog.ts";
 
 const trackCta = captureCtaClick(
@@ -168,7 +170,8 @@ const faqSchema = {
 
 export const GuideE2eTesting = () => {
   const { user } = useAuth();
-  const ctaHref = user ? "/app" : "/login";
+  const ctaHref = buildLoginHref(Boolean(user));
+  const paidCtaHref = buildLoginHref(Boolean(user), "paid");
 
   return (
     <div class="max-w-3xl mx-auto py-6">
@@ -183,13 +186,36 @@ export const GuideE2eTesting = () => {
       <h1 class="display-serif text-4xl sm:text-5xl text-white mb-4">
         Test signup, OTP, and password reset emails for $1/mo.
       </h1>
-      <p class="text-slate-400 text-lg leading-relaxed mb-8">
+      <p class="text-slate-400 text-lg leading-relaxed mb-6">
         Skip $30–$100/mo email testing subscriptions and fragile Gmail plus-addressing.
         Give Playwright, Cypress, pytest, or your AI coding agent real{" "}
         <span class="font-mono text-slate-200">@theagentmail.net</span>{" "}
         (or custom domain) inboxes over REST, webhooks, or remote MCP — funded
         by a flat $5 prepaid balance that never expires.
       </p>
+      <div class="flex flex-wrap items-center gap-3 mb-8">
+        <a
+          href={paidCtaHref}
+          onClick={() =>
+            trackCta("Start with $5 prepaid (unlocks OTP) →", "hero", "paid")}
+          class="px-5 py-2.5 bg-blue-600 hover:bg-blue-500 text-white font-medium rounded-lg transition-colors"
+        >
+          Start with {planDetails.topup.priceDisplay} prepaid (unlocks OTP) →
+        </a>
+        <a
+          href={ctaHref}
+          onClick={() => trackCta("Try free first", "hero", "free")}
+          class="px-5 py-2.5 border border-slate-600 hover:border-slate-400 text-slate-200 font-medium rounded-lg transition-colors"
+        >
+          Try free first
+        </a>
+        <a
+          href="/docs"
+          class="px-5 py-2.5 border border-slate-700 hover:border-slate-500 text-slate-300 font-medium rounded-lg transition-colors"
+        >
+          API docs
+        </a>
+      </div>
 
       <div class="rounded-2xl border border-blue-500/30 bg-blue-500/[0.06] p-5 mb-8 text-sm text-slate-300 leading-relaxed">
         <strong class="text-white">Quick note for OTP &amp; activation tests:</strong>{" "}
@@ -208,8 +234,8 @@ export const GuideE2eTesting = () => {
           <span class="text-slate-200 font-medium">Read-only</span>{" "}
           account-scoped key (<code class="text-slate-200">am_...</code>) at{" "}
           <a
-            href={ctaHref}
-            onClick={() => trackCta("theagentmail.net/app", "inline")}
+            href={paidCtaHref}
+            onClick={() => trackCta("theagentmail.net/app", "inline", "paid")}
             class="text-blue-400 hover:text-blue-300 underline"
           >
             theagentmail.net/app
@@ -330,11 +356,19 @@ export const GuideE2eTesting = () => {
 
       <div class="flex flex-wrap gap-3">
         <a
-          href={ctaHref}
-          onClick={() => trackCta("Create a QA inbox →", "bottom")}
+          href={paidCtaHref}
+          onClick={() =>
+            trackCta("Start with $5 prepaid →", "bottom", "paid")}
           class="px-5 py-2.5 bg-blue-600 hover:bg-blue-500 text-white font-medium rounded-lg transition-colors"
         >
-          Create a QA inbox →
+          Start with {planDetails.topup.priceDisplay} prepaid →
+        </a>
+        <a
+          href={ctaHref}
+          onClick={() => trackCta("Try free first", "bottom", "free")}
+          class="px-5 py-2.5 border border-slate-600 hover:border-slate-400 text-slate-200 font-medium rounded-lg transition-colors"
+        >
+          Try free first
         </a>
         <a
           href="/guides/playwright-email-testing"

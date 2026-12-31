@@ -25,9 +25,13 @@ import {
   defaultOrgName,
   formatSelfTestEmailStatus,
   idleSelfTestEmailState,
+  parseSignupIntent,
+  readStoredSignupIntent,
   selfTestEmailButtonLabel,
   shouldAutoCreateDefaultOrg,
   shouldExpandConnectInboxPanel,
+  shouldShowPaidIntentTopupBanner,
+  stripSignupIntentFromUrl,
   suggestMailboxLocalPart,
   testEmailSubject,
 } from "./onboardingUx.ts";
@@ -173,6 +177,7 @@ const syncOnboardingCheckout = (
 type TopupCtaSource =
   | "billing_card"
   | "billing_banner"
+  | "paid_intent_banner"
   | "create_account_error"
   | "frozen_mailbox"
   | "blocked_otp_banner"
@@ -228,6 +233,57 @@ const CheckoutSyncErrorBanner = ({
     >
       Dismiss
     </button>
+  </div>
+);
+
+const PaidIntentTopupBanner = ({
+  loading,
+  error,
+  onTopup,
+  onDismiss,
+}: {
+  loading: boolean;
+  error: string | null;
+  onTopup: () => void;
+  onDismiss: () => void;
+}) => (
+  <div class="p-4 bg-emerald-950/40 border-2 border-emerald-500/60 rounded-xl shadow-md shadow-emerald-950/30">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div>
+        <div class="text-sm font-semibold text-white">
+          Add {planDetails.topup.priceDisplay}.00 prepaid balance to unlock full
+          access
+        </div>
+        <p class="text-xs text-emerald-100/90 mt-1 leading-relaxed">
+          One-time {planDetails.topup.priceDisplay}.00 deposit (5 mailbox-months
+          at {planDetails.rental.priceDisplay}/mo, never expires, no
+          subscription, card or USDC) unlocks signup/OTP verification emails,{" "}
+          ${planDetails.limits.customDomainMonthlyCostDollars}/mo custom
+          domains, and{" "}
+          {planDetails.limits.paid.sendsPerMonth.toLocaleString()} sends/mo.
+        </p>
+      </div>
+      <div class="flex items-center gap-3 flex-shrink-0">
+        <button
+          type="button"
+          onClick={onTopup}
+          disabled={loading}
+          class="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-700 text-white text-sm font-semibold rounded-lg transition-colors shadow-sm"
+        >
+          {loading
+            ? "Opening Stripe..."
+            : `Add ${planDetails.topup.priceDisplay}.00 Balance →`}
+        </button>
+        <button
+          type="button"
+          onClick={onDismiss}
+          class="text-xs text-slate-300 hover:text-white"
+        >
+          Dismiss
+        </button>
+      </div>
+    </div>
+    {error && <p class="mt-2 text-xs text-red-300">{error}</p>}
   </div>
 );
 
@@ -2874,6 +2930,11 @@ const Dashboard = () => {
   const [customDomainTopupError, setCustomDomainTopupError] = useState<
     string | null
   >(null);
+  const [paidIntentBanner, setPaidIntentBanner] = useState(false);
+  const [paidIntentTopupLoading, setPaidIntentTopupLoading] = useState(false);
+  const [paidIntentTopupError, setPaidIntentTopupError] = useState<
+    string | null
+  >(null);
 
   const userToken = user?.refresh_token ?? "";
   const [phoneVerified, setPhoneVerified] = useState<boolean | null>(null);
@@ -2975,20 +3036,63 @@ const Dashboard = () => {
       },
     ) => Boolean(o.admin) || isPayingOrg(o));
 
-  useEffect(() => {
-    if (phoneVerified === true || hasPaidOrg) {
-      clearStoredSignupIntent();
-    }
-  }, [phoneVerified, hasPaidOrg]);
-
   // Auto-select first org if none selected
   const activeOrgId =
     selectedOrgId && orgs.some((o: { id: string }) => o.id === selectedOrgId)
       ? selectedOrgId
       : orgs[0]?.id ?? null;
+  const activeOrg = orgs.find((o: { id: string }) => o.id === activeOrgId);
+
+  useEffect(() => {
+    if (isLoading || checkingPhone || syncingOnboarding) return;
+    if (phoneVerified === false && !hasPaidOrg) return;
+    if (!activeOrg) return;
+
+    const urlHasPaidIntent =
+      parseSignupIntent(window.location.search) === "paid";
+    const hasPaidIntent = urlHasPaidIntent ||
+      readStoredSignupIntent() === "paid";
+    const shouldShow = shouldShowPaidIntentTopupBanner({
+      hasPaidIntent,
+      isAdmin: Boolean(activeOrg.admin),
+      balance: activeOrg.balance ?? 0,
+    });
+
+    if (hasPaidIntent) {
+      clearStoredSignupIntent();
+      if (urlHasPaidIntent) {
+        window.history.replaceState(
+          {},
+          "",
+          stripSignupIntentFromUrl(
+            window.location.pathname,
+            window.location.search,
+            window.location.hash,
+          ),
+        );
+      }
+      setPaidIntentBanner(shouldShow);
+    } else if (
+      paidIntentBanner &&
+      (Boolean(activeOrg.admin) || (activeOrg.balance ?? 0) > 0)
+    ) {
+      setPaidIntentBanner(false);
+    }
+  }, [
+    isLoading,
+    checkingPhone,
+    syncingOnboarding,
+    phoneVerified,
+    hasPaidOrg,
+    activeOrg?.id,
+    activeOrg?.admin,
+    activeOrg?.balance,
+    paidIntentBanner,
+  ]);
 
   useEffect(() => {
     setCustomDomainTopupError(null);
+    setPaidIntentTopupError(null);
     if (!activeOrgId) return;
     getPosthog().then((posthog) => {
       if (typeof posthog?.group === "function") {
@@ -3149,10 +3253,30 @@ const Dashboard = () => {
     );
   }
 
-  const activeOrg = orgs.find((o: { id: string }) => o.id === activeOrgId);
   const isOrgAdmin = Boolean(activeOrg?.admin);
   const isActiveOrgPaid = isOrgAdmin || isPayingOrg(activeOrg);
   const isTrialAvailable = !isOrgAdmin && !Boolean(activeOrg?.trialUsed);
+
+  const handlePaidIntentTopup = async () => {
+    if (!activeOrgId) return;
+    captureDashboardEvent("topup_cta_clicked", {
+      org_id: activeOrgId,
+      source: "paid_intent_banner",
+    });
+    setPaidIntentTopupLoading(true);
+    setPaidIntentTopupError(null);
+    try {
+      window.location.href = await requestTopupCheckoutUrl(
+        userToken,
+        activeOrgId,
+      );
+    } catch (e: unknown) {
+      setPaidIntentTopupError(
+        e instanceof Error ? e.message : "Failed to start checkout",
+      );
+      setPaidIntentTopupLoading(false);
+    }
+  };
 
   const handleCustomDomainTopup = async () => {
     if (!activeOrgId) return;
@@ -3193,6 +3317,18 @@ const Dashboard = () => {
         <CheckoutSyncErrorBanner
           message={checkoutSyncError}
           onDismiss={() => setCheckoutSyncError(null)}
+        />
+      )}
+
+      {activeOrgId && paidIntentBanner && (
+        <PaidIntentTopupBanner
+          loading={paidIntentTopupLoading}
+          error={paidIntentTopupError}
+          onTopup={handlePaidIntentTopup}
+          onDismiss={() => {
+            setPaidIntentBanner(false);
+            setPaidIntentTopupError(null);
+          }}
         />
       )}
 
