@@ -1,17 +1,10 @@
+import { planDetails } from "../../src/planData.ts";
 import { CodeBlock } from "./CodeBlock.tsx";
 import { useAuth } from "./db.ts";
-import { getPosthog } from "./posthog.ts";
+import { buildLoginHref } from "./onboardingUx.ts";
+import { captureCtaClick } from "./posthog.ts";
 
-const trackMcpCtaClick = (label: string, location: string) => {
-  getPosthog().then((posthog) => {
-    if (!posthog) return;
-    posthog.capture("guide_cta_clicked", {
-      path: "/guides/mcp",
-      label,
-      location,
-    });
-  }).catch(() => {});
-};
+const trackCta = captureCtaClick("guide_cta_clicked", "/guides/mcp");
 
 const claudeCmd = `claude mcp add --transport http agentmail https://api.theagentmail.net/mcp \\
   --header "Authorization: Bearer am_..."`;
@@ -95,7 +88,8 @@ const relatedLinks = [
 
 export const GuideMcp = () => {
   const { user } = useAuth();
-  const ctaHref = user ? "/app" : "/login";
+  const ctaHref = buildLoginHref(Boolean(user));
+  const paidCtaHref = buildLoginHref(Boolean(user), "paid");
 
   return (
     <div class="max-w-3xl mx-auto py-6">
@@ -120,10 +114,17 @@ export const GuideMcp = () => {
       <div class="flex flex-wrap items-center gap-3 mb-8">
         <a
           href={ctaHref}
-          onClick={() => trackMcpCtaClick("Get a free 30-day inbox →", "hero")}
+          onClick={() => trackCta("Get a free 30-day inbox →", "hero", "free")}
           class="px-5 py-2.5 bg-blue-600 hover:bg-blue-500 text-white font-medium rounded-lg transition-colors"
         >
           Get a free 30-day inbox →
+        </a>
+        <a
+          href={paidCtaHref}
+          onClick={() => trackCta("Skip SMS ($5 prepaid)", "hero", "paid")}
+          class="px-5 py-2.5 border border-emerald-500/50 hover:border-emerald-400 text-emerald-300 hover:text-emerald-200 font-medium rounded-lg transition-colors"
+        >
+          Skip SMS ({planDetails.topup.priceDisplay} prepaid)
         </a>
         <a
           href="/docs#mcp"
@@ -261,9 +262,17 @@ export const GuideMcp = () => {
       <div class="flex flex-wrap gap-3">
         <a
           href={ctaHref}
+          onClick={() => trackCta("Create a free inbox →", "bottom", "free")}
           class="px-6 py-3 bg-blue-600 hover:bg-blue-500 text-white font-medium rounded-lg transition-colors"
         >
           Create a free inbox →
+        </a>
+        <a
+          href={paidCtaHref}
+          onClick={() => trackCta("Skip SMS ($5 prepaid)", "bottom", "paid")}
+          class="px-6 py-3 border border-emerald-500/50 hover:border-emerald-400 text-emerald-300 hover:text-emerald-200 font-medium rounded-lg transition-colors"
+        >
+          Skip SMS ({planDetails.topup.priceDisplay} prepaid)
         </a>
         <a
           href="/docs#mcp"

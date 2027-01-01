@@ -21,10 +21,15 @@ const waitForOtp = async (sinceMs: number): Promise<string> => {
     const res = await fetch(\`\${API}/v1/messages\`, { headers: HEADERS });
     const { data } = await res.json();
     const inbound = data.filter(
-      (m: { direction: string; timestamp: number }) =>
+      (m: { direction: string; status: string; timestamp: number }) =>
         m.direction === "inbound" && m.timestamp >= sinceMs,
     );
     for (const m of inbound) {
+      if (m.status === "blocked") {
+        throw new Error(
+          "Trial mailbox blocked OTP/verification email — unlock immediately with a $5 prepaid deposit (no subscription) at https://theagentmail.net/app?intent=paid",
+        );
+      }
       const full = await fetch(\`\${API}/v1/messages/\${m.id}\`, {
         headers: HEADERS,
       });

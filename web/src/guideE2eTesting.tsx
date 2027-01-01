@@ -19,6 +19,18 @@ const waitForEmail = async (subjectMatch: RegExp, sinceMs: number) => {
   while (Date.now() < deadline) {
     const res = await fetch(\`\${API}/v1/messages\`, { headers: HEADERS });
     const { data } = await res.json();
+    if (
+      data.some(
+        (m: { direction: string; status: string; timestamp: number }) =>
+          m.direction === "inbound" &&
+          m.status === "blocked" &&
+          m.timestamp >= sinceMs,
+      )
+    ) {
+      throw new Error(
+        "Trial mailbox blocked OTP/verification email — unlock immediately with a $5 prepaid deposit (no subscription) at https://theagentmail.net/app?intent=paid",
+      );
+    }
     const match = data.find(
       (m: { direction: string; timestamp: number; subject: string }) =>
         m.direction === "inbound" &&
@@ -61,10 +73,15 @@ const waitForOtp = async (sinceMs: number) => {
     const res = await fetch(\`\${API}/v1/messages\`, { headers: HEADERS });
     const { data } = await res.json();
     const inbound = data.filter(
-      (m: { direction: string; timestamp: number }) =>
+      (m: { direction: string; status: string; timestamp: number }) =>
         m.direction === "inbound" && m.timestamp >= sinceMs,
     );
     for (const m of inbound) {
+      if (m.status === "blocked") {
+        throw new Error(
+          "Trial mailbox blocked OTP/verification email — unlock immediately with a $5 prepaid deposit (no subscription) at https://theagentmail.net/app?intent=paid",
+        );
+      }
       const full = await fetch(\`\${API}/v1/messages/\${m.id}\`, {
         headers: HEADERS,
       });
@@ -97,6 +114,10 @@ def wait_for_otp(since_ms: int, timeout_s: int = 30) -> str:
         msgs = requests.get(f"{API}/v1/messages", headers=HEADERS, timeout=15).json()["data"]
         for m in msgs:
             if m["direction"] == "inbound" and m["timestamp"] >= since_ms:
+                if m.get("status") == "blocked":
+                    raise RuntimeError(
+                        "Trial mailbox blocked OTP/verification email — unlock immediately with a $5 prepaid deposit (no subscription) at https://theagentmail.net/app?intent=paid"
+                    )
                 detail = requests.get(
                     f"{API}/v1/messages/{m['id']}", headers=HEADERS, timeout=15
                 ).json()["data"]
