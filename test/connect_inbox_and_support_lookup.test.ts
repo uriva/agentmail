@@ -94,6 +94,10 @@ Deno.test("ConnectInboxPanel builds all 5 quickstart tabs with live key and $AGE
   });
   assert(playwrightSnippet.includes(address));
   assert(playwrightSnippet.includes("waitForOtp"));
+  assert(playwrightSnippet.includes('m.status === "blocked"'));
+  assert(
+    playwrightSnippet.includes("https://theagentmail.net/app?intent=paid"),
+  );
 
   const pythonSnippet = buildConnectSnippet({
     tab: "python",

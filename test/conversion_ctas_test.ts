@@ -184,6 +184,7 @@ Deno.test("prerendered homepage, login, and self-host HTML render updated CTAs a
 Deno.test("guide and compare pages include above-the-fold hero CTAs and route paid-only features to ?intent=paid", async () => {
   const generalPages = [
     "web/src/guideHermesOpenclaw.tsx",
+    "web/src/guideMcp.tsx",
     "web/src/guidePython.tsx",
     "web/src/compareAgentmailTo.tsx",
     "web/src/compareResend.tsx",
@@ -242,6 +243,7 @@ Deno.test("guide and compare pages include above-the-fold hero CTAs and route pa
   ];
   const prerenderedGeneralRoutes = [
     "web/dist/guides/hermes-openclaw/index.html",
+    "web/dist/guides/mcp/index.html",
     "web/dist/guides/python/index.html",
     "web/dist/compare/agentmail-vs-agentmail-to/index.html",
     "web/dist/compare/agentmail-vs-resend/index.html",
@@ -273,6 +275,31 @@ Deno.test("guide and compare pages include above-the-fold hero CTAs and route pa
       h1End > -1 && freeLinkIdx > h1End && freeLinkIdx - h1End < 2500 &&
         paidLinkIdx > h1End && paidLinkIdx - h1End < 2500,
       `${file} should render above-the-fold /login and /login?intent=paid CTAs after the hero h1`,
+    );
+  });
+});
+
+Deno.test("E2E and Playwright OTP snippets fail fast on blocked trial verification emails", async () => {
+  const snippetPages = [
+    "web/src/ConnectInboxPanel.tsx",
+    "web/src/guidePlaywright.tsx",
+    "web/src/guideE2eTesting.tsx",
+    "web/src/compareMailosaur.tsx",
+    "web/src/compareMailSlurp.tsx",
+  ];
+  const sources = await Promise.all(
+    snippetPages.map((p) => Deno.readTextFile(p)),
+  );
+  sources.forEach((src, i) => {
+    const file = snippetPages[i];
+    assert(
+      src.includes('status === "blocked"') ||
+        src.includes('get("status") == "blocked"'),
+      `${file} should check for blocked message status in wait helper`,
+    );
+    assert(
+      src.includes("https://theagentmail.net/app?intent=paid"),
+      `${file} should include https://theagentmail.net/app?intent=paid in blocked OTP error`,
     );
   });
 });

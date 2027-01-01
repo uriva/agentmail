@@ -52,6 +52,20 @@ export const waitForEmail = async (opts: {
     }
     const { data } = (await listRes.json()) as { data: AgentMailSummary[] };
 
+    if (
+      data.some(
+        (m) =>
+          m.direction === "inbound" &&
+          m.status === "blocked" &&
+          m.timestamp >= opts.sinceMs &&
+          (!opts.from || opts.from.test(m.from)),
+      )
+    ) {
+      throw new Error(
+        "Trial mailbox blocked OTP/verification email — unlock immediately with a $5 prepaid deposit (no subscription) at https://theagentmail.net/app?intent=paid",
+      );
+    }
+
     const match = data.find(
       (m) =>
         m.direction === "inbound" &&

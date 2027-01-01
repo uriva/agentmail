@@ -24,6 +24,10 @@ def wait_for_otp(since_ms: int, timeout_s: int = 30) -> str:
         ).json()["data"]
         for m in msgs:
             if m["direction"] == "inbound" and m["timestamp"] >= since_ms:
+                if m.get("status") == "blocked":
+                    raise RuntimeError(
+                        "Trial mailbox blocked OTP/verification email — unlock immediately with a $5 prepaid deposit (no subscription) at https://theagentmail.net/app?intent=paid"
+                    )
                 detail = requests.get(
                     f"{API}/v1/messages/{m['id']}", headers=HEADERS, timeout=15
                 ).json()["data"]
