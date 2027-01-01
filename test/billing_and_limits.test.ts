@@ -18,7 +18,13 @@ import {
 import { notifyQuotaExceeded } from "../src/services/quotaNotifier.ts";
 import { notifyMessageBlocked } from "../src/services/blockNotifier.ts";
 import { handleStripeWebhook } from "../src/handlers/billing.ts";
-import { applyCheckoutSession, getStripe, stripe } from "../src/services/stripe.ts";
+import {
+  applyCheckoutSession,
+  createTopupCheckoutSession,
+  getStripe,
+  stripe,
+} from "../src/services/stripe.ts";
+import type Stripe from "stripe";
 
 Deno.env.set("DENO_ENV", "test");
 
@@ -134,6 +140,13 @@ Deno.test("Billing & account expiration flow", async (t) => {
     assertEquals(res.status, 402);
     const json = await res.json();
     assertEquals(json.code, "INSUFFICIENT_BALANCE");
+    assertEquals(json.topUpUrl, "https://theagentmail.net/app");
+    assertEquals(
+      json.error.includes(
+        "Add a one-time $5.00 prepaid balance at https://theagentmail.net/app",
+      ),
+      true,
+    );
   });
 
   await t.step(
@@ -178,6 +191,13 @@ Deno.test("Billing & account expiration flow", async (t) => {
     assertEquals(res.status, 402);
     const json = await res.json();
     assertEquals(json.code, "ACCOUNT_EXPIRED");
+    assertEquals(json.topUpUrl, "https://theagentmail.net/app");
+    assertEquals(
+      json.error.includes(
+        "Add a one-time $5.00 prepaid balance at https://theagentmail.net/app",
+      ),
+      true,
+    );
   });
 
   await t.step(
@@ -887,6 +907,54 @@ Deno.test("Billing & account expiration flow", async (t) => {
       );
       deleteOps.push(db.tx.organizations[notifyOrgId]!.delete());
       await db.transact(deleteOps);
+    },
+  );
+
+  await t.step(
+    "Stripe top-up checkout session includes submit reassurance copy and payment mode",
+    async () => {
+      const stripeClient = getStripe();
+      const originalCreate = stripeClient.checkout.sessions.create;
+      const capturedParams: Stripe.Checkout.SessionCreateParams[] = [];
+
+      // deno-lint-ignore no-explicit-any
+      (stripeClient.checkout.sessions as any).create = (
+        params: Stripe.Checkout.SessionCreateParams,
+      ) => {
+        capturedParams.push(params);
+        return Promise.resolve({
+          id: "cs_test_topup_copy",
+          url: "https://checkout.stripe.com/c/pay/cs_test_topup_copy",
+        });
+      };
+
+      try {
+        const url = await createTopupCheckoutSession({
+          orgId: testOrgId,
+          userId: testUserId,
+          userEmail: `test-${testUserId}@example.com`,
+        });
+        assertEquals(
+          url,
+          "https://checkout.stripe.com/c/pay/cs_test_topup_copy",
+        );
+        assertEquals(capturedParams.length, 1);
+        const params = capturedParams[0]!;
+        assertEquals(params.mode, "payment");
+        const submit = params.custom_text?.submit;
+        const submitMessage = submit && typeof submit === "object"
+          ? submit.message
+          : "";
+        assertEquals(
+          submitMessage,
+          "One-time $5 prepaid credit — no subscription, never expires, and unlocks verification & OTP emails right away.",
+        );
+        assertEquals(submitMessage.length <= 1200, true);
+        assertEquals(params.metadata?.type, "balance_topup");
+        assertEquals(params.metadata?.orgId, testOrgId);
+      } finally {
+        stripeClient.checkout.sessions.create = originalCreate;
+      }
     },
   );
 

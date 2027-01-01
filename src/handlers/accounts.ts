@@ -1,5 +1,11 @@
 import { db, id } from "../db.ts";
-import { getUtcDayStart, isPayingOrg, planDetails } from "../planData.ts";
+import {
+  getUtcDayStart,
+  isPayingOrg,
+  paymentRequiredResponse,
+  planDetails,
+  topUpUrl,
+} from "../planData.ts";
 import { withKeyedLock } from "../security.ts";
 import {
   defaultGmailDailySendCap,
@@ -412,21 +418,19 @@ const createAccount = async (
 
     if (provider === resendProvider && isCustomDomain) {
       if (!isAdmin && !isPayingOrg(org)) {
-        return Response.json(
-          {
-            error:
-              "Custom-domain mailboxes require a paid account ($5 minimum prepaid deposit).",
-            code: "PAYMENT_REQUIRED",
-          },
-          { status: 402 },
+        return paymentRequiredResponse(
+          `Custom-domain mailboxes require a paid account. Add a one-time $5.00 prepaid balance at ${topUpUrl}.`,
+          "PAYMENT_REQUIRED",
         );
       }
       const domainCheck = await ensureVerifiedOrgDomain(orgId, domain, isAdmin);
       if (!domainCheck.ok) {
-        return Response.json(
-          { error: domainCheck.error, code: domainCheck.code },
-          { status: domainCheck.status },
-        );
+        return domainCheck.status === 402
+          ? paymentRequiredResponse(domainCheck.error, domainCheck.code)
+          : Response.json(
+            { error: domainCheck.error, code: domainCheck.code },
+            { status: domainCheck.status },
+          );
       }
     }
 
@@ -486,13 +490,9 @@ const createAccount = async (
         reason: "insufficient_balance",
         balance: currentBalance,
       });
-      return Response.json(
-        {
-          error:
-            "Your free trial has been used and your balance is $0.00. Add a one-time $5.00 prepaid balance (card or USDC, never expires) to create mailboxes at $1/month.",
-          code: "INSUFFICIENT_BALANCE",
-        },
-        { status: 402 },
+      return paymentRequiredResponse(
+        `Your free trial has been used and your balance is $0.00. Add a one-time $5.00 prepaid balance at ${topUpUrl} (card or USDC, never expires) to create mailboxes at $1/month.`,
+        "INSUFFICIENT_BALANCE",
       );
     }
 
